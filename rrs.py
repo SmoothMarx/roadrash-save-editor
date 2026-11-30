@@ -41,13 +41,25 @@ CASH_OFFSET = 0x10
 BIKE_OFFSET = 0x0C
 M = 0xFFFFFFFF
 
-# Bike ids actually observed in valid saves handed over for reverse
-# engineering. Anything else is a guess until proven in-game.
+# The game's own bike table (3 bikes per level, 15 total), lifted from
+# road-sdl2-rash at 0x65c390. The save byte 0x0C is an index into it: the four
+# ids seen in real saves (00, 03, 0D, 0E) all land on the names below.
 KNOWN_BIKES = {
-    0x00: "Banzai",
+    0x00: "Banzai Sport 450",
+    0x01: "Corsair Swallow",
+    0x02: "Kamikaze ZYX 250",
     0x03: "Killer Rat",
+    0x04: "Perro Pico",
+    0x05: "Banzai Super Sport",
+    0x06: "Corsair Raven N",
+    0x07: "Diablo Vipera N",
+    0x08: "Kamikaze ZYX 750N",
+    0x09: "Stiletto Assassino N",
+    0x0A: "Diablo Vampiro",
+    0x0B: "DMG M10",
+    0x0C: "Kamikaze ZYX 750",
     0x0D: "Perro Grande",
-    0x0E: "Stiletto",
+    0x0E: "Stiletto Aggressore",
 }
 
 

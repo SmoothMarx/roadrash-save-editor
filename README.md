@@ -70,8 +70,17 @@ own state, so the on-disk layout *is* the memory layout.
 | `0x28` | 8 | game state (not name!) — `00 20 00 00 ...` in mid-game saves | preserved, never written |
 | `0x30` | 112 | track records / progression flags | not mapped |
 
-Bike ids seen in real saves: `00` Banzai, `03` Killer Rat, `0D` Perro Grande,
-`0E` Stiletto. Other ids are not labelled because they were never proven.
+Bike ids come from the game's own 15-entry table (read out of
+road-sdl2-rash at `0x65c390`); `00` Banzai Sport 450, `01` Corsair Swallow,
+`02` Kamikaze ZYX 250, `03` Killer Rat, `04` Perro Pico, `05` Banzai Super
+Sport, `06` Corsair Raven N, `07` Diablo Vipera N, `08` Kamikaze ZYX 750N,
+`09` Stiletto Assassino N, `0A` Diablo Vampiro, `0B` DMG M10, `0C` Kamikaze
+ZYX 750, `0D` Perro Grande, `0E` Stiletto Aggressore. The four ids in real
+saves (00, 03, 0D, 0E) all land on the right bikes.
+
+Level, races won and the track records are **not** mapped yet — see
+`docs/MAPPING.md` for what is proven, what is suspected, and the captures that
+would settle it (`python tools/savelab.py -r folder`).
 
 **The checksum.** Lifted from the ported original code in
 `speedydevil007/road-sdl2-rash` (`linux/roadrash-port`, not stripped):
@@ -146,7 +155,7 @@ by loading a real file and saving it untouched - the result has to be
 byte-identical.
 
 `dist/RoadRashSaveEditor.exe` — 316 KB, PE32+ x86-64, sha256
-`e51ee5840e34eddf3aab346e119eb6e79f0d5988b6414a7d73cdd7277a589470`.
+`114da45e181a37849a5351c8b502601e229e302d8c38eb3fe8fb9c27fae26485`.
 Screenshots in `docs/`.
 
 ## Building the Windows .exe

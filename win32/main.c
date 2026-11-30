@@ -61,12 +61,26 @@
 
 typedef struct { int id; const char *name; } BikeName;
 
-/* bike ids proven against saves written by the game itself */
+/* The game's own bike table (15 entries, 3 per level), read out of
+ * road-sdl2-rash at 0x65c390. The save byte 0x0C indexes it: 00 Banzai Sport
+ * 450, 03 Killer Rat, 0D Perro Grande and 0E Stiletto Aggressore all match
+ * saves the game wrote. */
 static const BikeName kBikes[] = {
-    {0x00, "Banzai"},
+    {0x00, "Banzai Sport 450"},
+    {0x01, "Corsair Swallow"},
+    {0x02, "Kamikaze ZYX 250"},
     {0x03, "Killer Rat"},
+    {0x04, "Perro Pico"},
+    {0x05, "Banzai Super Sport"},
+    {0x06, "Corsair Raven N"},
+    {0x07, "Diablo Vipera N"},
+    {0x08, "Kamikaze ZYX 750N"},
+    {0x09, "Stiletto Assassino N"},
+    {0x0A, "Diablo Vampiro"},
+    {0x0B, "DMG M10"},
+    {0x0C, "Kamikaze ZYX 750"},
     {0x0D, "Perro Grande"},
-    {0x0E, "Stiletto"},
+    {0x0E, "Stiletto Aggressore"},
 };
 
 static HWND   g_main, g_open, g_save, g_revert, g_name, g_cash, g_bike, g_backup, g_max;
@@ -476,7 +490,7 @@ static void layout(void) {
     MoveWindow(g_cash, cx, y, cashW, S(24), TRUE);
     MoveWindow(g_max,  cx + cashW + S(12), y + S(1), maxW, S(22), TRUE);
     int bx = cx + cashW + maxW + S(18);
-    MoveWindow(g_bike, bx, y, bikeW, S(220), TRUE);
+    MoveWindow(g_bike, bx, y, bikeW, S(340), TRUE);
 
     int by = h - S(24) - S(40);
     int revertX = w - pad - S(150) - S(12) - S(110);

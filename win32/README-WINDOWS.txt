@@ -32,7 +32,12 @@ WHAT IT EDITS
 -------------
   name   bytes 0x14-0x27 (19 characters, ASCII, NUL padded)
   cash   bytes 0x10-0x13 (unsigned 32-bit, max 4,294,967,295)
-  bike   byte  0x0C  (00 Banzai, 03 Killer Rat, 0D Perro Grande, 0E Stiletto)
+  bike   byte  0x0C  (index into the game's 15-bike table: 00 Banzai Sport 450,
+                      01 Corsair Swallow, 02 Kamikaze ZYX 250, 03 Killer Rat,
+                      04 Perro Pico, 05 Banzai Super Sport, 06 Corsair Raven N,
+                      07 Diablo Vipera N, 08 Kamikaze ZYX 750N,
+                      09 Stiletto Assassino N, 0A Diablo Vampiro, 0B DMG M10,
+                      0C Kamikaze ZYX 750, 0D Perro Grande, 0E Stiletto Aggressore)
   cksum  bytes 0x00-0x03, always recalculated
 Everything else is left exactly as it was.
 

@@ -1,0 +1,85 @@
+# Field map: what is proven, what is suspected, what is next
+
+Ground truth is a save file the game wrote. Anything marked *proven* has at
+least one such file behind it; everything else is a hypothesis with an
+experiment attached.
+
+## Proven
+
+| Offset | Size | Field | Evidence |
+|---|---|---|---|
+| `0x00` | 4 | checksum | recomputes exactly for 3 real saves; the game rejects mismatches |
+| `0x04` | 4 | magic `0xCAFEDEAD` | the game's own load check |
+| `0x0C` | 1 | bike id, index into a 15-bike table | 0x00, 0x03, 0x0D, 0x0E match the bikes in four real saves |
+| `0x10` | 4 | cash, unsigned LE | 5 saves, all consistent |
+| `0x14` | 20 | player name, NUL-padded ASCII | every save, and writing it back is byte-identical |
+| `0x28` | 8 | game state (not name) | `00 20 00 00 00 00 00 00` in mid-game saves; zeroing it broke them |
+
+The 15-bike table was read out of `road-sdl2-rash` at file offset `0x65c390`
+(16-byte records: key string, 0, display name, 0):
+
+```
+00 Banzai Sport 450      05 Banzai Super Sport    0A Diablo Vampiro
+01 Corsair Swallow       06 Corsair Raven N        0B DMG M10
+02 Kamikaze ZYX 250      07 Diablo Vipera N        0C Kamikaze ZYX 750
+03 Killer Rat            08 Kamikaze ZYX 750N      0D Perro Grande
+04 Perro Pico            09 Stiletto Assassino N   0E Stiletto Aggressore
+```
+
+## Suspected, needs one capture to prove
+
+The three mid-game saves are all the same career and differ only in bike and
+cash, so they say nothing about progression. `newgame1.RRS` is hand-edited
+(cash forced to 50,000, whole 0x30 block differs), so it cannot be used as a
+"new career" reference.
+
+| Offset | Seen as | Hypothesis |
+|---|---|---|
+| `0x08` | 0 in mid-game | rider / character id |
+| `0x09` | 8 in mid-game | races won, or races completed in the level |
+| `0x0A` | 2 in mid-game | times busted, or level tier |
+| `0x0B` | 3 in mid-game | level (1-based) |
+| `0x0D`-`0x0F` | `02 02 01` in mid-game | owned bikes / garage, or per-level progress |
+| `0x29` | `20` in mid-game | a game-state byte (bitfield) |
+| `0x30`-`0x9F` | 28 dwords | per-track records: best times, wins, qualification flags |
+
+## Captures that settle it
+
+Each file is 160 bytes. Name them like the state, and drop a `.txt` next to
+each with one line describing it (the lab tool reads it):
+
+```
+L1-start.RRS + L1-start.txt    "level 1, new career, 0 races"
+L1-r1.RRS    + L1-r1.txt       "level 1, 1 race won, nothing bought"
+L1-r2.RRS    + L1-r2.txt       "level 1, 2 races won, nothing bought"
+L1-end.RRS   + L1-end.txt      "level 1, all races qualified"
+L2-start.RRS + L2-start.txt    "level 2, first save after promotion"
+L3-start.RRS + L3-start.txt    "level 3"
+L5-start.RRS + L5-start.txt    "level 5"   (if you can get there)
+```
+
+Rules that make the diff readable: do not buy, sell or change the name between
+the race captures, and save in the same slot each time.
+
+Then:
+
+```
+python tools/savelab.py -r that/folder
+```
+
+The tool prints every byte that differs across the files, with the value in
+each one, and flags the small-increment bytes (level, races, busts) for you.
+`L1-r1` minus `L1-start` is the races-won field; `L2-start` minus `L1-end` is
+the level field.
+
+## What else is worth mapping after that
+
+- **Races won / races remaining in the level** - the main progression control.
+- **Level** - with it, a "jump to level N" feature is possible.
+- **Track records (`0x30`-`0x9F`)** - captures before/after a single race will
+  show which dwords move; that is best-times and per-track qualification, which
+  means "unlock every track" becomes possible.
+- **Owned bikes** - if the garage is in the save, a "give me all 15 bikes"
+  button is a small step from the bike id field.
+- **Busted / crash counters** - cosmetic, but easy once the method is set.
+- **Character** - Axle, Teflon Mike, etc., if that lives in `0x08`.
