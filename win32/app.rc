@@ -2,6 +2,7 @@
 
 1 ICON "roadrash.ico"
 BANNER RCDATA "banner.jpg"
+LOGO RCDATA "logo.png"
 APPICON ICON "roadrash.ico"
 
 1 RT_MANIFEST "app.manifest"

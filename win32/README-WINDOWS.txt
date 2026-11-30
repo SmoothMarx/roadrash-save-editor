@@ -21,7 +21,7 @@ HOW TO USE IT
 Saving
   checkbox off   the save is updated in place, and the untouched original is
                  copied to <name>.RRS.bak the first time.
-  checkbox on    ("backup current gamesave") nothing is overwritten: the edited
+  checkbox on    ("Backup current Gamesave") nothing is overwritten: the edited
                  save is written next to it as "<name> boosted.RRS".
 
 The status line at the bottom always tells you the truth:

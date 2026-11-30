@@ -9,7 +9,7 @@ Four parts, no external dependencies:
 
 | File | What it is |
 |---|---|
-| `dist/RoadRashSaveEditor.exe` | **the Windows app**: native Win32, 395 KB, no Python, no .NET, no installer. |
+| `dist/RoadRashSaveEditor.exe` | **the Windows app**: native Win32, 438 KB, no Python, no .NET, no installer. |
 | `win32/` | C source of that app (`main.c`, `rrs_core.h`, banner, icon, `build.sh`, `selftest.c`). |
 | `rrs.py` | the format as a Python module: parse, checksum, edit, write. Also a self-test. |
 | `rrs_editor.pyw` | the same editor in Python/tkinter (if you'd rather run source). Saves in place, keeps a `.bak`. |
@@ -26,7 +26,7 @@ Two ways to save:
 
 - **plain Save** — updates the save in place and copies the untouched original
   to `<file>.RRS.bak` the first time.
-- **"backup current gamesave"** (checkbox next to Revert) — nothing is
+- **"Backup current Gamesave"** (checkbox next to Revert) — nothing is
   overwritten: the edited save is written beside it as `<name> boosted.RRS`.
 
 ```
@@ -146,7 +146,7 @@ by loading a real file and saving it untouched - the result has to be
 byte-identical.
 
 `dist/RoadRashSaveEditor.exe` — 316 KB, PE32+ x86-64, sha256
-`e01b5bc079b9dce135e32fa40d3ef591f4b9ca24974184bf1093f153a3f8aa5b`.
+`e51ee5840e34eddf3aab346e119eb6e79f0d5988b6414a7d73cdd7277a589470`.
 Screenshots in `docs/`.
 
 ## Building the Windows .exe
