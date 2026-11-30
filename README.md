@@ -102,7 +102,8 @@ clears it when it promotes you**. Proven end to end by a save-per-race run from
 a fresh career to level 2 (`fixtures/progression/`): the mask filled one bit at
 a time, then went `0b01111` -> `0` in the same save where `0x0A` went 0 -> 1.
 `0x0D` is the race slot. The app clears the mask when you change the level, the
-same way the game does.
+same way the game does, and the five boxes next to the bike are clickable, so
+you can pick exactly which races count as won.
 
 Race *records* (times and per-track data in `0x30`-`0x9F`) are **not** mapped yet — see
 `docs/MAPPING.md` for what is proven, what is suspected, and the captures that
@@ -181,7 +182,7 @@ by loading a real file and saving it untouched - the result has to be
 byte-identical.
 
 `dist/RoadRashSaveEditor.exe` — 316 KB, PE32+ x86-64, sha256
-`df5c8a558c7a6688cc7d1a6a1d81e8b79e9abd3d4ffc71a2268731835b9b2d0f`.
+`fa3ace3b16ce027c7eb41bbcc1086651fd8417461db2da67b23b0f3aeedc0b7a`.
 Screenshots in `docs/`.
 
 ## Building the Windows .exe

@@ -226,3 +226,8 @@ That settles all three fields at once:
 
 The app follows the same rule: changing the level clears the race mask, so you
 cannot leave level 4 marked with level 1's races.
+
+The app exposes the mask as five clickable boxes ("Races won this level"), so
+you can mark any combination of races without playing them. Toggling one and
+saving changes `0x0B` and the checksum and nothing else - verified both ways
+(`0b01111` -> `0b11111` on, `0b11111` -> `0b11110` off).

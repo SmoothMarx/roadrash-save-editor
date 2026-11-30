@@ -136,6 +136,7 @@ static int    g_dpi = 96;
 static int    g_hoverOpen, g_hoverSave, g_hoverRevert;
 static int    g_backup_checked = 0;
 static int    g_bike_last = -1;   /* last real bike selection */
+static int    g_race_bits = 0;    /* races won this level, bit 0 = The City */
 
 static GpImage  *g_banner, *g_logo;
 static UINT      g_bannerW, g_bannerH, g_logoW, g_logoH;
@@ -338,6 +339,8 @@ static void rebuild_work(void) {
     GetWindowTextW(g_name, buf, 128);
     name_to_bytes(buf, g_work);
 
+    g_work[OFF_RACES] = (uint8_t)(g_race_bits & 0x1F);
+
     int lsel = (int)SendMessageW(g_level, CB_GETCURSEL, 0, 0);
     if (lsel >= 0) {
         LRESULT id = SendMessageW(g_level, CB_GETITEMDATA, lsel, 0);
@@ -347,7 +350,7 @@ static void rebuild_work(void) {
              * the level-2 save: 0x0B went 0b01111 -> 0 with 0x0A 0 -> 1), so
              * moving the level clears it here too instead of leaving a level
              * marked with the previous level's races */
-            if ((uint8_t)id != g_orig[OFF_LEVEL]) g_work[OFF_RACES] = 0;
+            if ((uint8_t)id != g_orig[OFF_LEVEL]) g_race_bits = 0;
         }
     }
 
@@ -408,6 +411,7 @@ static void fill_form_from_work(void) {
     swprintf(cash, 32, L"%lu", (unsigned long)rrs_read32(g_work, OFF_CASH));
     SetWindowTextW(g_cash, cash);
 
+    g_race_bits = g_work[OFF_RACES] & 0x1F;
     SendMessageW(g_level, CB_RESETCONTENT, 0, 0);
     int lv = g_work[OFF_LEVEL];
     int lv_have = 0;
@@ -641,6 +645,23 @@ static void draw_button(const DRAWITEMSTRUCT *di) {
     }
 }
 
+/* the five race boxes, in client coordinates - one source for paint and click */
+static void races_boxes(int w, RECT *boxes) {
+    int pad = S(24), banner = S(BANNER_H_DESIGN);
+    int x = pad + S(18);
+    int y2 = banner + S(18) + S(96);
+    int rx = x + S(340) + S(28);
+    int ry = y2 + S(6);
+    for (int i = 0; i < 5; i++) {
+        int bx = rx + i * S(22);
+        boxes[i].left = bx;
+        boxes[i].top = ry;
+        boxes[i].right = bx + S(14);
+        boxes[i].bottom = ry + S(14);
+    }
+    (void)w;
+}
+
 static void layout(void) {
     RECT rc;
     GetClientRect(g_main, &rc);
@@ -781,16 +802,16 @@ static void paint(HDC dc0, const RECT *update) {
 
     /* races done in the current level: bit i of 0x0B is race i+1 */
     if (g_loaded) {
-        int rx = x + S(340) + S(28);
-        int ry = y2 + S(6);
+        RECT boxes[5];
+        races_boxes(w, boxes);
         SetTextColor(dc, C_MUTED);
         SelectObject(dc, g_fontSmall);
-        RECT rl = {rx, ry - S(22), rx + S(160), ry - S(4)};
-        DrawTextW(dc, L"Races done this level", -1, &rl, DT_LEFT | DT_SINGLELINE);
+        RECT rl = {boxes[0].left, boxes[0].top - S(22), boxes[0].left + S(230), boxes[0].top - S(4)};
+        DrawTextW(dc, L"Races won this level - click to toggle", -1, &rl,
+                  DT_LEFT | DT_SINGLELINE);
         for (int i = 0; i < 5; i++) {
-            int bx0 = rx + i * S(22);
-            RECT b = {bx0, ry, bx0 + S(14), ry + S(14)};
-            int done = (g_work[OFF_RACES] >> i) & 1;
+            RECT b = boxes[i];
+            int done = (g_race_bits >> i) & 1;
             HBRUSH br = CreateSolidBrush(done ? C_ACCENT : RGB(255, 255, 255));
             HPEN pn = CreatePen(PS_SOLID, 1, done ? C_ACCENT : RGB(0xC4, 0xCA, 0xD4));
             HGDIOBJ ob2 = SelectObject(dc, br), op2 = SelectObject(dc, pn);
@@ -1082,6 +1103,23 @@ static LRESULT CALLBACK wnd_proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         if (di->CtlType == ODT_COMBOBOX && di->CtlID == ID_BIKE) {
             draw_bike_combo(di);
             return TRUE;
+        }
+        break;
+    }
+    case WM_LBUTTONDOWN: {
+        if (g_loaded) {
+            POINT pt = {(short)LOWORD(lp), (short)HIWORD(lp)};
+            RECT boxes[5], rc;
+            GetClientRect(h, &rc);
+            races_boxes(rc.right, boxes);
+            for (int i = 0; i < 5; i++) {
+                if (PtInRect(&boxes[i], pt)) {
+                    g_race_bits ^= (1 << i);
+                    rebuild_work();
+                    InvalidateRect(h, NULL, FALSE);
+                    return 0;
+                }
+            }
         }
         break;
     }
