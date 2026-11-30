@@ -44,6 +44,20 @@ M = 0xFFFFFFFF
 # The game's own bike table (3 bikes per level, 15 total), lifted from
 # road-sdl2-rash at 0x65c390. The save byte 0x0C is an index into it: the four
 # ids seen in real saves (00, 03, 0D, 0E) all land on the names below.
+# Character ids, from the game's own 8-entry table at 0x657040 (road-sdl2-rash).
+# The save byte 0x09 is that index + 1: eight fresh careers (Axle .. Teflon Mike)
+# read 01..08 in exactly this order.
+KNOWN_CHARACTERS = {
+    1: "Axle",
+    2: "Bose Jefferson",
+    3: "Cydney Bass",
+    4: "Milwaukee Jon",
+    5: "Pearl McKurdy",
+    6: "Rhonda the Rash",
+    7: "Slim Jim",
+    8: "Teflon Mike",
+}
+
 KNOWN_BIKES = {
     0x00: "Banzai Sport 450",
     0x01: "Corsair Swallow",
@@ -143,6 +157,14 @@ class SaveFile:
     @property
     def bike_name(self) -> str:
         return KNOWN_BIKES.get(self.bike_id, f"unknown id {self.bike_id}")
+
+    @property
+    def character_id(self) -> int:
+        return self.data[0x09]
+
+    @property
+    def character_name(self) -> str:
+        return KNOWN_CHARACTERS.get(self.character_id, f"unknown id {self.character_id}")
 
     @property
     def name(self) -> str:

@@ -78,6 +78,12 @@ Sport, `06` Corsair Raven N, `07` Diablo Vipera N, `08` Kamikaze ZYX 750N,
 ZYX 750, `0D` Perro Grande, `0E` Stiletto Aggressore. The four ids in real
 saves (00, 03, 0D, 0E) all land on the right bikes.
 
+The character is save byte `0x09`, an index+1 into the game's own 8-entry
+table (`0x657040`): 1 Axle, 2 Bose Jefferson, 3 Cydney Bass, 4 Milwaukee Jon,
+5 Pearl McKurdy, 6 Rhonda the Rash, 7 Slim Jim, 8 Teflon Mike — proven by eight
+fresh careers the game wrote, all with valid checksums
+(`python3 tests/verify_characters.py`).
+
 Level, races won and the track records are **not** mapped yet — see
 `docs/MAPPING.md` for what is proven, what is suspected, and the captures that
 would settle it (`python tools/savelab.py -r folder`).
@@ -155,7 +161,7 @@ by loading a real file and saving it untouched - the result has to be
 byte-identical.
 
 `dist/RoadRashSaveEditor.exe` — 316 KB, PE32+ x86-64, sha256
-`114da45e181a37849a5351c8b502601e229e302d8c38eb3fe8fb9c27fae26485`.
+`e085f1adbde1e9177e3682687700ace2819447f3e738ce44514bdd68e79360bf`.
 Screenshots in `docs/`.
 
 ## Building the Windows .exe

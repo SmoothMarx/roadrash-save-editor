@@ -10,6 +10,7 @@ experiment attached.
 |---|---|---|---|
 | `0x00` | 4 | checksum | recomputes exactly for 3 real saves; the game rejects mismatches |
 | `0x04` | 4 | magic `0xCAFEDEAD` | the game's own load check |
+| `0x09` | 1 | character, index+1 into an 8-entry table | eight fresh careers (Axle .. Teflon Mike) read 01..08 in the game's own order |
 | `0x0C` | 1 | bike id, index into a 15-bike table | 0x00, 0x03, 0x0D, 0x0E match the bikes in four real saves |
 | `0x10` | 4 | cash, unsigned LE | 5 saves, all consistent |
 | `0x14` | 20 | player name, NUL-padded ASCII | every save, and writing it back is byte-identical |
@@ -28,6 +29,20 @@ The 15-bike table was read out of `road-sdl2-rash` at file offset `0x65c390`
 
 ## Suspected, needs one capture to prove
 
+## The character set
+
+Eight fresh careers, one per character, all with valid checksums:
+
+```
+Axle 1 $200 Corsair Swallow      Pearl McKurdy 5 $750  Perro Pico
+Bose Jefferson 2 $500 Kamikaze ZYX 250   Rhonda the Rash 6 $800  Corsair Swallow
+Cydney Bass 3 $1000 Kamikaze ZYX 250     Slim Jim 7 $600  Perro Pico
+Milwaukee Jon 4 $400 Corsair Swallow     Teflon Mike 8 $500  Corsair Swallow
+```
+
+The ids and the order match the game's own string table at `0x657040`, so the
+field is proven from both sides: what the game writes, and what it displays.
+
 The three mid-game saves are all the same career and differ only in bike and
 cash, so they say nothing about progression. `newgame1.RRS` is hand-edited
 (cash forced to 50,000, whole 0x30 block differs), so it cannot be used as a
@@ -35,8 +50,8 @@ cash, so they say nothing about progression. `newgame1.RRS` is hand-edited
 
 | Offset | Seen as | Hypothesis |
 |---|---|---|
-| `0x08` | 0 in mid-game | rider / character id |
-| `0x09` | 8 in mid-game | races won, or races completed in the level |
+| `0x08` | 0 in every real save, 4 only in the hand-edited newgame1 | unknown, preserved untouched |
+| `0x09` | **solved** - character (see above) | — |
 | `0x0A` | 2 in mid-game | times busted, or level tier |
 | `0x0B` | 3 in mid-game | level (1-based) |
 | `0x0D`-`0x0F` | `02 02 01` in mid-game | owned bikes / garage, or per-level progress |

@@ -33,6 +33,7 @@
 #define TAG            0xCAFEDEADu
 #define OFF_CKSUM      0x00
 #define OFF_MAGIC      0x04
+#define OFF_CHAR       0x09
 #define OFF_BIKE       0x0C
 #define OFF_CASH       0x10
 #define OFF_NAME       0x14
@@ -56,6 +57,7 @@
 #define ID_BIKE    1006
 #define ID_BACKUP  1007
 #define ID_MAXCASH 1008
+#define ID_CHAR    1009
 
 #define BANNER_H_DESIGN 200
 
@@ -83,7 +85,22 @@ static const BikeName kBikes[] = {
     {0x0E, "Stiletto Aggressore"},
 };
 
-static HWND   g_main, g_open, g_save, g_revert, g_name, g_cash, g_bike, g_backup, g_max;
+/* Character ids, from the game's own 8-entry table at 0x657040. The save byte
+ * 0x09 is the table index + 1: eight fresh careers handed over (Axle ..
+ * Teflon Mike) read 01..08 in exactly this order. */
+static const BikeName kChars[] = {
+    {1, "Axle"},
+    {2, "Bose Jefferson"},
+    {3, "Cydney Bass"},
+    {4, "Milwaukee Jon"},
+    {5, "Pearl McKurdy"},
+    {6, "Rhonda the Rash"},
+    {7, "Slim Jim"},
+    {8, "Teflon Mike"},
+};
+
+static HWND   g_main, g_open, g_save, g_revert, g_name, g_cash, g_bike, g_char,
+              g_backup, g_max;
 static HFONT  g_font, g_fontBold, g_fontSmall, g_fontTitle, g_fontSub;
 static HBRUSH g_brEdit, g_brBg;
 static HICON  g_icon;
@@ -292,6 +309,12 @@ static void rebuild_work(void) {
     GetWindowTextW(g_name, buf, 128);
     name_to_bytes(buf, g_work);
 
+    int csel = (int)SendMessageW(g_char, CB_GETCURSEL, 0, 0);
+    if (csel >= 0) {
+        LRESULT id = SendMessageW(g_char, CB_GETITEMDATA, csel, 0);
+        if (id >= 1 && id <= 8) g_work[OFF_CHAR] = (uint8_t)id;
+    }
+
     int sel = (int)SendMessageW(g_bike, CB_GETCURSEL, 0, 0);
     if (sel >= 0) {
         LRESULT id = SendMessageW(g_bike, CB_GETITEMDATA, sel, 0);
@@ -335,6 +358,27 @@ static void fill_form_from_work(void) {
     SetWindowTextW(g_name, name);
     swprintf(cash, 32, L"%lu", (unsigned long)rrs_read32(g_work, OFF_CASH));
     SetWindowTextW(g_cash, cash);
+
+    SendMessageW(g_char, CB_RESETCONTENT, 0, 0);
+    int ch = g_work[OFF_CHAR];
+    int ch_have = 0;
+    for (size_t i = 0; i < sizeof(kChars) / sizeof(kChars[0]); i++) {
+        wchar_t text[64];
+        MultiByteToWideChar(CP_ACP, 0, kChars[i].name, -1, text, 64);
+        int idx = (int)SendMessageW(g_char, CB_ADDSTRING, 0, (LPARAM)text);
+        SendMessageW(g_char, CB_SETITEMDATA, idx, (LPARAM)kChars[i].id);
+        if (kChars[i].id == ch) ch_have = 1;
+    }
+    if (!ch_have) {
+        int idx = (int)SendMessageW(g_char, CB_ADDSTRING, 0, (LPARAM)L"Unknown character");
+        SendMessageW(g_char, CB_SETITEMDATA, idx, (LPARAM)0);
+    }
+    for (int i = 0; i < (int)SendMessageW(g_char, CB_GETCOUNT, 0, 0); i++) {
+        if ((int)SendMessageW(g_char, CB_GETITEMDATA, i, 0) == (ch_have ? ch : 0)) {
+            SendMessageW(g_char, CB_SETCURSEL, i, 0);
+            break;
+        }
+    }
 
     SendMessageW(g_bike, CB_RESETCONTENT, 0, 0);
     int bike = g_work[OFF_BIKE];
@@ -479,18 +523,21 @@ static void layout(void) {
     MoveWindow(g_open, pad, banner - S(24) - S(40), S(172), S(40), TRUE);
 
     int x = pad + S(18), y = cardTop + S(38);
-    int nameW = (int)(inner * 0.40);
+    int chW = S(190);
     int cashW = S(150);
     int maxW = S(44);
-    int bikeW = inner - nameW - cashW - maxW - S(36);
-    if (bikeW < S(150)) bikeW = S(150);
+    int nameW = inner - chW - cashW - maxW - S(48);
+    if (nameW < S(150)) nameW = S(150);
+    int bikeW = S(340);
+    int y2 = cardTop + S(96);
 
-    MoveWindow(g_name, x, y, nameW, S(24), TRUE);
-    int cx = x + nameW + S(12);
+    MoveWindow(g_char, x, y, chW, S(200), TRUE);
+    int nx = x + chW + S(12);
+    MoveWindow(g_name, nx, y, nameW, S(24), TRUE);
+    int cx = nx + nameW + S(12);
     MoveWindow(g_cash, cx, y, cashW, S(24), TRUE);
     MoveWindow(g_max,  cx + cashW + S(12), y + S(1), maxW, S(22), TRUE);
-    int bx = cx + cashW + maxW + S(18);
-    MoveWindow(g_bike, bx, y, bikeW, S(340), TRUE);
+    MoveWindow(g_bike, x, y2, bikeW, S(340), TRUE);
 
     int by = h - S(24) - S(40);
     int revertX = w - pad - S(150) - S(12) - S(110);
@@ -545,32 +592,35 @@ static void paint(HDC dc0, const RECT *update) {
                      DT_RIGHT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_PATH_ELLIPSIS);
 
     int cardTop = banner + S(18);
-    RECT card = {pad, cardTop, w - pad, cardTop + S(82)};
+    RECT card = {pad, cardTop, w - pad, cardTop + S(128)};
     round_card(dc, card, C_CARD, C_BORDER);
 
     SelectObject(dc, g_fontSmall);
     SetTextColor(dc, C_MUTED);
     int x = pad + S(18), y = cardTop + S(38);
     int inner = w - pad * 2 - S(36);
-    int nameW = (int)(inner * 0.40);
+    int chW = S(190);
     int cashW = S(150);
     int maxW = S(44);
-    int bikeW = inner - nameW - cashW - maxW - S(36);
-    if (bikeW < S(150)) bikeW = S(150);
+    int nameW = inner - chW - cashW - maxW - S(48);
+    if (nameW < S(150)) nameW = S(150);
+    int y2 = cardTop + S(96);
 
-    RECT l1 = {x, y - S(19), x + nameW, y - S(3)};
+    RECT l0 = {x, y - S(19), x + chW, y - S(3)};
+    DrawTextW(dc, L"Character", -1, &l0, DT_LEFT | DT_SINGLELINE);
+    int nx = x + chW + S(12);
+    RECT l1 = {nx, y - S(19), nx + nameW, y - S(3)};
     DrawTextW(dc, L"Player name", -1, &l1, DT_LEFT | DT_SINGLELINE);
-    int cx = x + nameW + S(12);
+    int cx = nx + nameW + S(12);
     RECT l2 = {cx, y - S(19), cx + cashW + S(50), y - S(3)};
     DrawTextW(dc, L"Cash ($)", -1, &l2, DT_LEFT | DT_SINGLELINE);
-    int bx = cx + cashW + maxW + S(18);
-    RECT l3 = {bx, y - S(19), bx + bikeW, y - S(3)};
+    RECT l3 = {x, y2 - S(19), x + S(340), y2 - S(3)};
     DrawTextW(dc, L"Bike", -1, &l3, DT_LEFT | DT_SINGLELINE);
 
     HPEN penBorder = CreatePen(PS_SOLID, 1, C_BORDER);
     HGDIOBJ opn = SelectObject(dc, penBorder);
     HGDIOBJ obr = SelectObject(dc, GetStockObject(NULL_BRUSH));
-    RECT e1 = {x - S(5), y - S(4), x + nameW + S(5), y + S(28)};
+    RECT e1 = {nx - S(5), y - S(4), nx + nameW + S(5), y + S(28)};
     RoundRect(dc, e1.left, e1.top, e1.right, e1.bottom, S(6), S(6));
     RECT e2 = {cx - S(5), y - S(4), cx + cashW + S(5), y + S(28)};
     RoundRect(dc, e2.left, e2.top, e2.right, e2.bottom, S(6), S(6));
@@ -746,6 +796,7 @@ static void on_command(WPARAM wp) {
         if (code == EN_CHANGE && !g_busy && g_loaded)
             InvalidateRect(g_main, NULL, FALSE);
         break;
+    case ID_CHAR:
     case ID_BIKE:
         if (code == CBN_SELCHANGE && !g_busy && g_loaded)
             InvalidateRect(g_main, NULL, FALSE);
@@ -781,6 +832,12 @@ static LRESULT CALLBACK wnd_proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
                                    0, 0, 10, 10, h, (HMENU)ID_BACKUP,
                                    GetModuleHandleW(NULL), NULL);
 
+        g_char = CreateWindowExW(0, L"COMBOBOX", L"",
+                                 WS_CHILD | WS_VISIBLE | WS_TABSTOP |
+                                     CBS_DROPDOWNLIST | WS_VSCROLL,
+                                 0, 0, 10, 200, h, (HMENU)ID_CHAR,
+                                 GetModuleHandleW(NULL), NULL);
+
         g_bike = CreateWindowExW(0, L"COMBOBOX", L"",
                                  WS_CHILD | WS_VISIBLE | WS_TABSTOP |
                                      CBS_DROPDOWNLIST | WS_VSCROLL,
@@ -789,6 +846,7 @@ static LRESULT CALLBACK wnd_proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
 
         SendMessageW(g_name, WM_SETFONT, (WPARAM)g_font, TRUE);
         SendMessageW(g_cash, WM_SETFONT, (WPARAM)g_font, TRUE);
+        SendMessageW(g_char, WM_SETFONT, (WPARAM)g_font, TRUE);
         SendMessageW(g_bike, WM_SETFONT, (WPARAM)g_font, TRUE);
         SendMessageW(g_open, WM_SETFONT, (WPARAM)g_fontBold, TRUE);
         SendMessageW(g_save, WM_SETFONT, (WPARAM)g_fontBold, TRUE);
@@ -817,7 +875,7 @@ static LRESULT CALLBACK wnd_proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
     case WM_GETMINMAXINFO: {
         MINMAXINFO *mm = (MINMAXINFO *)lp;
         mm->ptMinTrackSize.x = S(780);
-        mm->ptMinTrackSize.y = S(400);
+        mm->ptMinTrackSize.y = S(448);
         return 0;
     }
     case WM_ERASEBKGND:
@@ -915,7 +973,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
     RegisterClassExW(&wc);
 
     g_dpi = dpi_of(NULL);
-    int w = MulDiv(880, g_dpi, 96), h = MulDiv(408, g_dpi, 96);
+    int w = MulDiv(880, g_dpi, 96), h = MulDiv(456, g_dpi, 96);
     int scrW = GetSystemMetrics(SM_CXSCREEN), scrH = GetSystemMetrics(SM_CYSCREEN);
     g_main = CreateWindowExW(0, L"RRSE_WINDOW", APP_TITLE, WS_OVERLAPPEDWINDOW,
                              (scrW - w) / 2, (scrH - h) / 2, w, h,
