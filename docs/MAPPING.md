@@ -178,3 +178,23 @@ So:
 
 Not yet proven: whether a bit means "finished the race" or "won the race" - a
 2nd or 3rd place finish would settle that.
+
+### Confirmed on the second race (City + Napa)
+
+`fixed: fixtures/cydney-race4-won.RRS` (Napa only) vs the next save (Napa + The
+City): `0x0B` went `0b1000` (8) -> `0b1001` (9). Bit 0 is The City, bit 3 is
+Napa Valley, and the game's own level-1 track table puts them at positions 1
+and 4. Two wins, two bits, on the right positions. `0x0D` went 4 -> 1, the
+race just run. Level stayed 0 and cash rose by another 1,000.
+
+Also visible in the same week of saves (not yet proven, recorded here so it is
+not lost):
+
+- `0x3C` (16-bit) changed every race: 1 -> 3,224 -> 2,600. Last race time in
+  hundredths of a second fits, a per-track record does not (it gets
+  overwritten).
+- `0x34`/`0x38` moved only on the Napa win (0 -> 36 / 35) and stayed 0 after
+  The City: something per race that the City run did not update.
+- `0x9C` moved once, between the fresh save and the first win - that same step
+  also carried the bike edit (Kamikaze ZYX 250 -> Diablo Vipera N), so it is
+  most likely bike derived, not race data.
