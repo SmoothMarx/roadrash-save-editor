@@ -53,11 +53,12 @@ own state, so the on-disk layout *is* the memory layout.
 |---|---|---|---|
 | `0x00` | 4 | checksum | **solved** (below) |
 | `0x04` | 4 | magic `0xCAFEDEAD` | confirmed by the game's own check |
-| `0x08` | 4 | level / progression bytes | observed in saves, semantics not proven |
+| `0x08` | 4 | progression bytes | observed in saves, semantics not proven |
 | `0x0C` | 1 | active bike id | confirmed: changes with the bike |
 | `0x0D` | 3 | garage / owned bikes | observed, semantics not proven |
 | `0x10` | 4 | cash, unsigned LE | confirmed against 5 saves |
-| `0x14` | 28 | player name, NUL-padded ASCII | confirmed |
+| `0x14` | 20 | player name, NUL-padded ASCII, 19 chars max | confirmed |
+| `0x28` | 8 | game state (not name!) — `00 20 00 00 ...` in mid-game saves | preserved, never written |
 | `0x30` | 112 | track records / progression flags | not mapped |
 
 Bike ids seen in real saves: `00` Banzai, `03` Killer Rat, `0D` Perro Grande,
@@ -100,26 +101,43 @@ python rrs.py
 
 ## How the Windows app was verified
 
-Everything below was run, not assumed (`wine64` 9.0 on Xvfb, mingw-w64 13):
+Everything below was run, not assumed (`wine64` 9.0 on Xvfb, mingw-w64 13), on
+the four save files in `fixtures/` taken straight from the game:
 
 ```
-selftest.exe (the same rrs_checksum the app links)
-  banzai.RRS           0x0063223A  PASS
-  killer rat.RRS       0x004652BD  PASS
-  Road Rash.RRS        0xFFB99DDD  PASS
-  stiletto.RRS         0x001649A7  PASS
-  newgame1.RRS (stale) 0x0322665D  PASS   <- the file the game rejected
+checksum against real game saves
+  banzai.RRS       0x0063223A matches
+  killer rat.RRS   0x004652BD matches
+  stiletto.RRS     0x001649A7 matches
+  newgame1.RRS     stale: stored 0x021A41A3, bytes say 0x0322665D
 
-GUI, driven with real mouse/keyboard events
-  open save            cash 123456, bike 0x0D Perro Grande, checksum verified
-  type 424242 in cash  status turns amber, hex view updates live
-  click Save           file written, checksum 0x00A34E4D, status green
-  .bak                 byte-identical to the original file
-  bogus 160-byte file  rejected: "This is not a Road Rash save (header 0xAAAAAAAA)."
+saving an untouched file does not change a single byte   (GUI, real clicks)
+  banzai.RRS       identical
+  killer rat.RRS   identical
+  stiletto.RRS     identical
+  newgame1.RRS     only 0x00-0x03 change (checksum repair)
+  .bak             byte-identical to the original in every case
+
+name edit
+  "SmoothMarx" -> "Vercetti": only 0x14-0x1D and the checksum change,
+  0x28-0x2F stays 00 20 00 00 00 00 00 00
+
+bogus 160-byte file   rejected: "This is not a Road Rash save (header 0xAAAAAAAA)."
 ```
+
+`python tests/verify_real_saves.py` re-runs the file-level checks.
+
+### The 0x28 trap
+
+The name field is 20 bytes (`0x14..0x27`), not 28. A first version wrote 28
+bytes and zeroed `0x29`, which the game uses (`0x20` in every mid-game save,
+`0x00` in a fresh one). The real binaries caught it: saving a loaded file
+changed 3-5 bytes nobody asked for. Any tool that writes a save must be tested
+by loading a real file and saving it untouched - the result has to be
+byte-identical.
 
 `dist/RoadRashSaveEditor.exe` — 316 KB, PE32+ x86-64, sha256
-`c19b2d0789510210578e4ed1e4d119f47a8db59b428cf438e700831e9f308bdf`.
+`47abe152693716365aece2e8d535917e9a558469011ea11fa4d2947f5d80474a`.
 Screenshots in `docs/`.
 
 ## Building the Windows .exe

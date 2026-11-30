@@ -37,7 +37,7 @@
   <input type="file" id="file" accept=".rrs,.RRS" hidden>
 
   <div class="card" id="editor" style="display:none">
-    <div class="row"><label for="name">Player name</label><input type="text" id="name" maxlength="27"></div>
+    <div class="row"><label for="name">Player name</label><input type="text" id="name" maxlength="19"></div>
     <div class="grid2">
       <div class="row"><label for="cash">Cash ($)</label><input type="number" id="cash" min="0" max="4294967295" step="1"></div>
       <div class="row"><label for="bike">Bike id (byte 0x0C)</label>
@@ -131,8 +131,9 @@ function applyFields() {
   current[0x0C] = bike;
   current[0x10] = cash & 0xFF; current[0x11] = (cash >>> 8) & 0xFF;
   current[0x12] = (cash >>> 16) & 0xFF; current[0x13] = (cash >>> 24) & 0xFF;
-  const name = $('name').value.slice(0, 27);
-  for (let i = 0; i < 28; i++) current[0x14 + i] = i < name.length ? name.charCodeAt(i) & 0x7F : 0;
+  // 20 bytes only: 0x28..0x2F are game state, not part of the name.
+  const name = $('name').value.slice(0, 19);
+  for (let i = 0; i < 20; i++) current[0x14 + i] = i < name.length ? name.charCodeAt(i) & 0x7F : 0;
   render();
 }
 

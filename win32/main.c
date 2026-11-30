@@ -33,7 +33,7 @@
 #define OFF_BIKE       0x0C
 #define OFF_CASH       0x10
 #define OFF_NAME       0x14
-#define NAME_LEN       28
+#define NAME_LEN       20  /* 0x14..0x27; 0x28..0x2F are game state */
 
 #define C_BG        RGB(0xF4, 0xF5, 0xF7)
 #define C_CARD      RGB(0xFF, 0xFF, 0xFF)
@@ -666,7 +666,7 @@ static LRESULT CALLBACK wnd_proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         SendMessageW(g_max, WM_SETFONT, (WPARAM)g_fontSmall, TRUE);
 
         SendMessageW(g_cash, EM_SETLIMITTEXT, 10, 0);
-        SendMessageW(g_name, EM_SETLIMITTEXT, 27, 0);
+        SendMessageW(g_name, EM_SETLIMITTEXT, 20, 0);
 
         SetWindowSubclass(g_open, btn_proc, 1, (DWORD_PTR)&g_hoverOpen);
         SetWindowSubclass(g_save, btn_proc, 2, (DWORD_PTR)&g_hoverSave);

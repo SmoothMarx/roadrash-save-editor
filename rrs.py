@@ -8,7 +8,8 @@ Format (160 bytes, little-endian), confirmed against the original game code:
   0x0C  1  uint8   active bike id
   0x0D  3  garage / owned-bike bytes
   0x10  4  uint32  cash
-  0x14 28  char    player name, NUL padded ASCII
+  0x14 20  char    player name, NUL padded ASCII (0x28..0x2F are NOT name -
+                   they hold game state and must be preserved)
   0x30 112  track records / progression
 
 Checksum algorithm, lifted from the ported original code
@@ -35,7 +36,7 @@ from dataclasses import dataclass
 FILE_SIZE = 160
 MAGIC = 0xCAFEDEAD
 CHECKSUM_RANGE = (0x04, 0xA0)  # 156 bytes
-NAME_OFFSET, NAME_SIZE = 0x14, 28
+NAME_OFFSET, NAME_SIZE = 0x14, 20
 CASH_OFFSET = 0x10
 BIKE_OFFSET = 0x0C
 M = 0xFFFFFFFF
@@ -138,7 +139,8 @@ class SaveFile:
 
     @name.setter
     def name(self, value: str) -> None:
-        raw = value.encode("ascii", "replace")[: NAME_SIZE - 1]
+        # 20 bytes only: 0x28..0x2F belong to the game, not the name.
+        raw = value.encode("ascii", "replace")[: NAME_SIZE - 1]  # keep a NUL terminator
         self.data[NAME_OFFSET:NAME_OFFSET + NAME_SIZE] = raw.ljust(NAME_SIZE, b"\x00")
 
     @property

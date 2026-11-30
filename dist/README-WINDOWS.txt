@@ -28,13 +28,13 @@ it from a command line:
 
 WHAT IT TOUCHES
 ---------------
-  name   bytes 0x14-0x2F (27 characters, ASCII)
+  name   bytes 0x14-0x27 (19 characters, ASCII, NUL padded)
   cash   bytes 0x10-0x13 (unsigned 32-bit, max 4,294,967,295)
   bike   byte  0x0C  (only 00 Banzai, 03 Killer Rat, 0D Perro Grande and
                       0E Stiletto are named, because only those were proven
                       from saves the game itself wrote)
   cksum  bytes 0x00-0x03, always recalculated
-  other  bytes 0x04-0x0F are read-only, bytes 0x30-0x9F are never touched
+  other  bytes 0x04-0x0F and 0x28-0x9F are never touched
 
 WHERE THE SAVES ARE
 -------------------
