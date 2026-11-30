@@ -41,9 +41,9 @@ CASH_OFFSET = 0x10
 BIKE_OFFSET = 0x0C
 M = 0xFFFFFFFF
 
-# The game's own bike table (3 bikes per level, 15 total), lifted from
-# road-sdl2-rash at 0x65c390. The save byte 0x0C is an index into it: the four
-# ids seen in real saves (00, 03, 0D, 0E) all land on the names below.
+# The game's own 15-bike table (road-sdl2-rash 0x65c390); the save byte 0x0C
+# is the index. Listed here the way a player shops: rat bikes, then sport, then
+# super, slowest first in each class, with the engine size in the name.
 # Character ids, from the game's own 8-entry table at 0x657040 (road-sdl2-rash).
 # The save byte 0x09 is that index + 1: eight fresh careers (Axle .. Teflon Mike)
 # read 01..08 in exactly this order.
@@ -59,22 +59,27 @@ KNOWN_CHARACTERS = {
 }
 
 KNOWN_BIKES = {
-    0x00: "Banzai Sport 450",
-    0x01: "Corsair Swallow",
-    0x02: "Kamikaze ZYX 250",
-    0x03: "Killer Rat",
-    0x04: "Perro Pico",
-    0x05: "Banzai Super Sport",
-    0x06: "Corsair Raven N",
-    0x07: "Diablo Vipera N",
-    0x08: "Kamikaze ZYX 750N",
-    0x09: "Stiletto Assassino N",
-    0x0A: "Diablo Vampiro",
-    0x0B: "DMG M10",
-    0x0C: "Kamikaze ZYX 750",
-    0x0D: "Perro Grande",
-    0x0E: "Stiletto Aggressore",
+    0x04: "Perro Pico (125cc)",
+    0x02: "Kamikaze ZYX 250 (250cc)",
+    0x01: "Corsair Swallow (400cc)",
+    0x00: "Banzai Sport 450 (450cc)",
+    0x03: "Killer Rat (500cc)",
+    0x0D: "Perro Grande (250cc)",
+    0x0E: "Stiletto Aggressore (600cc)",
+    0x0C: "Kamikaze ZYX 750 (750cc)",
+    0x0A: "Diablo Vampiro (750cc)",
+    0x0B: "DMG M10 (1000cc)",
+    0x06: "Corsair Raven N (600cc)",
+    0x08: "Kamikaze ZYX 750N (750cc)",
+    0x05: "Banzai Super Sport (750/1100cc)",
+    0x09: "Stiletto Assassino N (900cc)",
+    0x07: "Diablo Vipera N (1000cc)",
 }
+
+# display order for pickers: rat -> sport -> super, weakest first
+BIKE_ORDER = [0x04, 0x02, 0x01, 0x00, 0x03,
+              0x0D, 0x0E, 0x0C, 0x0A, 0x0B,
+              0x06, 0x08, 0x05, 0x09, 0x07]
 
 
 def checksum(buf: bytes | bytearray) -> int:

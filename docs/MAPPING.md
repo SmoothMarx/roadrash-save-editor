@@ -19,6 +19,8 @@ experiment attached.
 The 15-bike table was read out of `road-sdl2-rash` at file offset `0x65c390`
 (16-byte records: key string, 0, display name, 0):
 
+Raw table order (the ids the save stores), three per level:
+
 ```
 00 Banzai Sport 450      05 Banzai Super Sport    0A Diablo Vampiro
 01 Corsair Swallow       06 Corsair Raven N        0B DMG M10
@@ -26,6 +28,14 @@ The 15-bike table was read out of `road-sdl2-rash` at file offset `0x65c390`
 03 Killer Rat            08 Kamikaze ZYX 750N      0D Perro Grande
 04 Perro Pico            09 Stiletto Assassino N   0E Stiletto Aggressore
 ```
+
+Power order used in the app (rat -> sport -> super, weakest first):
+04 Perro Pico (125cc), 02 Kamikaze ZYX 250 (250cc), 01 Corsair Swallow
+(400cc), 00 Banzai Sport 450 (450cc), 03 Killer Rat (500cc), 0D Perro Grande
+(250cc), 0E Stiletto Aggressore (600cc), 0C Kamikaze ZYX 750 (750cc),
+0A Diablo Vampiro (750cc), 0B DMG M10 (1000cc), 06 Corsair Raven N (600cc),
+08 Kamikaze ZYX 750N (750cc), 05 Banzai Super Sport (750/1100cc),
+09 Stiletto Assassino N (900cc), 07 Diablo Vipera N (1000cc).
 
 ## Suspected, needs one capture to prove
 

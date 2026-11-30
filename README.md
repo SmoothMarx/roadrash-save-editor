@@ -71,12 +71,20 @@ own state, so the on-disk layout *is* the memory layout.
 | `0x30` | 112 | track records / progression flags | not mapped |
 
 Bike ids come from the game's own 15-entry table (read out of
-road-sdl2-rash at `0x65c390`); `00` Banzai Sport 450, `01` Corsair Swallow,
-`02` Kamikaze ZYX 250, `03` Killer Rat, `04` Perro Pico, `05` Banzai Super
-Sport, `06` Corsair Raven N, `07` Diablo Vipera N, `08` Kamikaze ZYX 750N,
-`09` Stiletto Assassino N, `0A` Diablo Vampiro, `0B` DMG M10, `0C` Kamikaze
-ZYX 750, `0D` Perro Grande, `0E` Stiletto Aggressore. The four ids in real
-saves (00, 03, 0D, 0E) all land on the right bikes.
+road-sdl2-rash at `0x65c390`). The dropdown lists them the way a player shops -
+rat bikes, then sport, then super, weakest first in each class:
+
+```
+rat    04 Perro Pico (125cc)          01 Corsair Swallow (400cc)
+       02 Kamikaze ZYX 250 (250cc)    00 Banzai Sport 450 (450cc)
+       03 Killer Rat (500cc)
+sport  0D Perro Grande (250cc)        0C Kamikaze ZYX 750 (750cc)
+       0E Stiletto Aggressore (600cc) 0A Diablo Vampiro (750cc)
+       0B DMG M10 (1000cc)
+super  06 Corsair Raven N (600cc)     05 Banzai Super Sport (750/1100cc)
+       08 Kamikaze ZYX 750N (750cc)   09 Stiletto Assassino N (900cc)
+       07 Diablo Vipera N (1000cc)
+```
 
 The character is save byte `0x09`, an index+1 into the game's own 8-entry
 table (`0x657040`): 1 Axle, 2 Bose Jefferson, 3 Cydney Bass, 4 Milwaukee Jon,
@@ -161,7 +169,7 @@ by loading a real file and saving it untouched - the result has to be
 byte-identical.
 
 `dist/RoadRashSaveEditor.exe` — 316 KB, PE32+ x86-64, sha256
-`e085f1adbde1e9177e3682687700ace2819447f3e738ce44514bdd68e79360bf`.
+`eef8cbfbb5000138e744dee94abecf788fb6ac0aec3d5db6314945ce90d2a071`.
 Screenshots in `docs/`.
 
 ## Building the Windows .exe

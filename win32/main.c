@@ -63,26 +63,30 @@
 
 typedef struct { int id; const char *name; } BikeName;
 
-/* The game's own bike table (15 entries, 3 per level), read out of
- * road-sdl2-rash at 0x65c390. The save byte 0x0C indexes it: 00 Banzai Sport
- * 450, 03 Killer Rat, 0D Perro Grande and 0E Stiletto Aggressore all match
- * saves the game wrote. */
+/* The game's own 15-bike table (road-sdl2-rash 0x65c390) - the save byte
+ * 0x0C is the index into it, which is why the ids look shuffled. Here the
+ * bikes are listed the way a player shops: rat bikes first, then sport, then
+ * super, cheapest/slowest first inside each class, with the engine size in
+ * the label. The id in each row is the byte that goes into the save. */
 static const BikeName kBikes[] = {
-    {0x00, "Banzai Sport 450"},
-    {0x01, "Corsair Swallow"},
-    {0x02, "Kamikaze ZYX 250"},
-    {0x03, "Killer Rat"},
-    {0x04, "Perro Pico"},
-    {0x05, "Banzai Super Sport"},
-    {0x06, "Corsair Raven N"},
-    {0x07, "Diablo Vipera N"},
-    {0x08, "Kamikaze ZYX 750N"},
-    {0x09, "Stiletto Assassino N"},
-    {0x0A, "Diablo Vampiro"},
-    {0x0B, "DMG M10"},
-    {0x0C, "Kamikaze ZYX 750"},
-    {0x0D, "Perro Grande"},
-    {0x0E, "Stiletto Aggressore"},
+    /* rat bikes */
+    {0x04, "Perro Pico (125cc)"},
+    {0x02, "Kamikaze ZYX 250 (250cc)"},
+    {0x01, "Corsair Swallow (400cc)"},
+    {0x00, "Banzai Sport 450 (450cc)"},
+    {0x03, "Killer Rat (500cc)"},
+    /* sport bikes */
+    {0x0D, "Perro Grande (250cc)"},
+    {0x0E, "Stiletto Aggressore (600cc)"},
+    {0x0C, "Kamikaze ZYX 750 (750cc)"},
+    {0x0A, "Diablo Vampiro (750cc)"},
+    {0x0B, "DMG M10 (1000cc)"},
+    /* super bikes */
+    {0x06, "Corsair Raven N (600cc)"},
+    {0x08, "Kamikaze ZYX 750N (750cc)"},
+    {0x05, "Banzai Super Sport (750/1100cc)"},
+    {0x09, "Stiletto Assassino N (900cc)"},
+    {0x07, "Diablo Vipera N (1000cc)"},
 };
 
 /* Character ids, from the game's own 8-entry table at 0x657040. The save byte
