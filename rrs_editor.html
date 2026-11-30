@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Road Rash save editor</title>
+<style>
+  :root { color-scheme: light; }
+  body { font: 14px/1.45 "Segoe UI", system-ui, sans-serif; margin: 0; background: #f2f3f5; color: #1b1d21; }
+  .wrap { max-width: 720px; margin: 0 auto; padding: 24px 20px 40px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  p.lead { margin: 0 0 18px; color: #5b6070; }
+  .card { background: #fff; border: 1px solid #dfe2e8; border-radius: 10px; padding: 16px; margin-bottom: 14px; }
+  #drop { border: 2px dashed #b9bfcc; border-radius: 10px; padding: 26px; text-align: center; color: #5b6070; cursor: pointer; background: #fafbfc; }
+  #drop.hot { border-color: #3b6ef0; background: #eef3ff; color: #2348a8; }
+  label { display: block; font-weight: 600; margin-bottom: 4px; }
+  .row { margin-bottom: 12px; }
+  input[type=text], input[type=number], select { width: 100%; padding: 8px 10px; font: inherit; border: 1px solid #c8cdd8; border-radius: 6px; background: #fff; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .status { font-weight: 600; }
+  .ok { color: #1f7a3d; } .bad { color: #b2410e; }
+  pre { background: #0f1216; color: #d6dee8; padding: 10px; border-radius: 8px; overflow: auto; font-size: 12px; line-height: 1.5; }
+  button { font: inherit; padding: 9px 16px; border-radius: 7px; border: 1px solid #c8cdd8; background: #fff; cursor: pointer; }
+  button.primary { background: #1f4fe0; border-color: #1f4fe0; color: #fff; font-weight: 600; }
+  button:disabled { opacity: .5; cursor: default; }
+  .muted { color: #5b6070; font-size: 13px; }
+  dl.kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0; }
+  dl.kv dt { color: #5b6070; } dl.kv dd { margin: 0; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Road Rash save editor</h1>
+  <p class="lead">Drop a <code>.RRS</code> save, change what you want, download the fixed file. The checksum at
+    offset 0x00 is recalculated, so the game loads it instead of calling it a bogus save.</p>
+
+  <div id="drop" class="card">Drop a .RRS file here, or click to pick one.</div>
+  <input type="file" id="file" accept=".rrs,.RRS" hidden>
+
+  <div class="card" id="editor" style="display:none">
+    <div class="row"><label for="name">Player name</label><input type="text" id="name" maxlength="27"></div>
+    <div class="grid2">
+      <div class="row"><label for="cash">Cash ($)</label><input type="number" id="cash" min="0" max="4294967295" step="1"></div>
+      <div class="row"><label for="bike">Bike id (byte 0x0C)</label>
+        <select id="bike">
+          <option value="0">00 - Banzai</option>
+          <option value="3">03 - Killer Rat</option>
+          <option value="13">0D - Perro Grande</option>
+          <option value="14">0E - Stiletto</option>
+          <option value="custom">custom...</option>
+        </select>
+        <input type="number" id="bikeCustom" min="0" max="255" step="1" style="margin-top:6px; display:none">
+      </div>
+    </div>
+    <div class="row">
+      <dl class="kv">
+        <dt>File</dt><dd id="fname">-</dd>
+        <dt>Size</dt><dd id="fsize">-</dd>
+        <dt>Checksum on disk</dt><dd id="ckStored">-</dd>
+        <dt>Checksum of these bytes</dt><dd id="ckComputed">-</dd>
+        <dt>State</dt><dd class="status" id="ckState">-</dd>
+      </dl>
+    </div>
+    <pre id="hex"></pre>
+    <div style="display:flex; gap:10px; align-items:center; margin-top:12px">
+      <button class="primary" id="dl">Download fixed .RRS</button>
+      <button id="reset">Revert</button>
+      <span class="muted" id="note"></span>
+    </div>
+  </div>
+
+  <div class="card">
+    <strong>Keep a backup.</strong> <span class="muted">A browser cannot overwrite the file in place: you get a new
+    download with the same name. Rename the old file first, or let the new one replace it and keep the old one in a
+    copy folder. The Python version (<code>rrs_editor.pyw</code>) writes in place and makes a <code>.bak</code>
+    automatically.</span>
+  </div>
+</div>
+
+<script>
+const SIZE = 160;
+const MAGIC = 0xCAFEDEAD;
+
+function checksum(buf) {
+  let total = 0, diff = 0, weight = 0, n = 0x9C, i = 4;
+  while (n > 0) {
+    const a = buf[i], b = buf[i + 1];
+    total = (total + a + b) >>> 0;
+    weight = (weight + Math.imul(n, a) + Math.imul(n - 1, b)) >>> 0;
+    diff = (diff - a + b) >>> 0;
+    i += 2; n -= 2;
+  }
+  const low = (((diff << 16) >>> 0) | (total & 0xFFFF)) >>> 0;
+  return (low ^ weight) >>> 0;
+}
+
+const hex32 = v => '0x' + v.toString(16).toUpperCase().padStart(8, '0');
+const readU32 = (b, o) => (b[o] | (b[o+1] << 8) | (b[o+2] << 16) | (b[o+3] << 24)) >>> 0;
+const readName = b => {
+  let s = '';
+  for (let i = 0x14; i < 0x30 && b[i]; i++) s += String.fromCharCode(b[i]);
+  return s;
+};
+const KNOWN = { 0: 'Banzai', 3: 'Killer Rat', 13: 'Perro Grande', 14: 'Stiletto' };
+
+let original = null, current = null, fileName = 'save.RRS';
+
+const $ = id => document.getElementById(id);
+
+function loadBytes(bytes, name) {
+  if (bytes.length !== SIZE) throw new Error(`expected ${SIZE} bytes, got ${bytes.length}`);
+  const magic = readU32(bytes, 4);
+  if (magic !== MAGIC) throw new Error(`not a Road Rash save (header ${hex32(magic)})`);
+  original = Uint8Array.from(bytes);
+  current = Uint8Array.from(bytes);
+  fileName = name || 'save.RRS';
+  $('editor').style.display = '';
+  $('fname').textContent = fileName;
+  $('fsize').textContent = bytes.length + ' bytes';
+  $('name').value = readName(current);
+  $('cash').value = String(readU32(current, 0x10));
+  const bikeId = current[0x0C];
+  if (KNOWN[bikeId] !== undefined) { $('bike').value = String(bikeId); $('bikeCustom').style.display = 'none'; }
+  else { $('bike').value = 'custom'; $('bikeCustom').style.display = ''; $('bikeCustom').value = bikeId; }
+  render();
+}
+
+function applyFields() {
+  if (!current) return;
+  const cash = Math.max(0, Math.min(4294967295, Math.floor(Number($('cash').value) || 0)));
+  const bike = Math.max(0, Math.min(255, Math.floor(Number($('bike').value === 'custom' ? $('bikeCustom').value : $('bike').value) || 0)));
+  current[0x0C] = bike;
+  current[0x10] = cash & 0xFF; current[0x11] = (cash >>> 8) & 0xFF;
+  current[0x12] = (cash >>> 16) & 0xFF; current[0x13] = (cash >>> 24) & 0xFF;
+  const name = $('name').value.slice(0, 27);
+  for (let i = 0; i < 28; i++) current[0x14 + i] = i < name.length ? name.charCodeAt(i) & 0x7F : 0;
+  render();
+}
+
+function render() {
+  const stored = readU32(current, 0);
+  const computed = checksum(current);
+  $('ckStored').textContent = hex32(stored);
+  $('ckComputed').textContent = hex32(computed);
+  const state = $('ckState');
+  if (stored === computed) { state.textContent = 'checksum valid - the game will load it'; state.className = 'status ok'; }
+  else { state.textContent = 'checksum stale - downloading rewrites it to ' + hex32(computed); state.className = 'status bad'; }
+  const lines = [];
+  for (let off = 0; off < SIZE; off += 16) {
+    const chunk = Array.from(current.slice(off, off + 16)).map(b => b.toString(16).toUpperCase().padStart(2, '0')).join(' ');
+    lines.push(off.toString(16).toUpperCase().padStart(4, '0') + '  ' + chunk);
+  }
+  $('hex').textContent = lines.join('\n');
+}
+
+function download() {
+  const out = Uint8Array.from(current);
+  const put = checksum(out);
+  out[0] = put & 0xFF; out[1] = (put >>> 8) & 0xFF; out[2] = (put >>> 16) & 0xFF; out[3] = (put >>> 24) & 0xFF;
+  const blob = new Blob([out], { type: 'application/octet-stream' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = fileName;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  $('note').textContent = 'written with checksum ' + hex32(put);
+  current = Uint8Array.from(out);
+  render();
+}
+
+const drop = $('drop'), fileInput = $('file');
+drop.addEventListener('click', () => fileInput.click());
+fileInput.addEventListener('change', async () => {
+  const f = fileInput.files[0]; if (!f) return;
+  try { loadBytes(new Uint8Array(await f.arrayBuffer()), f.name); }
+  catch (e) { alert(e.message); }
+});
+['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('hot'); }));
+['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('hot'); }));
+drop.addEventListener('drop', async e => {
+  const f = e.dataTransfer.files[0]; if (!f) return;
+  try { loadBytes(new Uint8Array(await f.arrayBuffer()), f.name); }
+  catch (err) { alert(err.message); }
+});
+['name', 'cash', 'bike'].forEach(id => $(id).addEventListener('input', applyFields));
+$('bikeCustom').addEventListener('input', applyFields);
+$('bike').addEventListener('change', () => { $('bikeCustom').style.display = $('bike').value === 'custom' ? '' : 'none'; applyFields(); });
+$('reset').addEventListener('click', () => { if (original) loadBytes(original, fileName); $('note').textContent = ''; });
+$('dl').addEventListener('click', download);
+
+window.__rrs = { checksum, loadBytes, download, get current() { return current; } };
+</script>
+</body>
+</html>
