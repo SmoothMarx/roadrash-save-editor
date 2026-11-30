@@ -124,3 +124,26 @@ more racing (cash 2,685 -> 194,800, bike changed to Diablo Vipera N). Against
 
 A bust is a transient jail screen, so this save cannot prove a "busted" byte
 exists - that needs a save from the same minute before and after a bust.
+
+### What the game's own save routine says (career_save at 0x141ef80)
+
+It copies the career state word for word, which pins the layout:
+
+| save offset | game variable | note |
+|---|---|---|
+| `0x08` | `0x4b8a10` (dword) | character byte is `0x09` inside it |
+| `0x0C` | `0x4b8a14` (dword) | bike id plus three state bytes, one word |
+| `0x10` | `0x4b8a18` (dword) | cash - the game does `add prize, 0x4b8a18` on a win and `sub cost` on a purchase |
+| `0x14` | `0x4b8a1c` | player name |
+| `0x28`- | bike gear/tuning blocks copied per bike model | not user data |
+
+Byte `0x0D` (= `0x4b8a15`) is **written when a race begins**
+(`race_begin_4160c0`: `mov %dl,0x4b8a15`) and **zeroed when the race exits**
+(`race_exit_416120`). That makes it the selected race slot (1..5) rather than a
+stat, which is why it read 2 in the early saves and 5 in the busted one — the
+player had race 5 selected, not five races won.
+
+So neither `0x0B` nor `0x0D` is a win counter. The level is `0x0A` (2 in a
+level-3 career, 0 in a fresh one = zero-based level index) with `0x0B` as the
+per-level companion - still waiting on one save from a career started at
+another level to say which is which.
