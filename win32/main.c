@@ -1,8 +1,8 @@
 /*
- * Road Rash save editor - native Win32 (no runtime dependencies).
+ * Road Rash Game Save Editor - native Win32 (no runtime dependencies).
  *
  * Format: 160-byte .RRS, magic 0xCAFEDEAD at 0x04, cash u32 at 0x10,
- * active bike byte at 0x0C, name at 0x14 (28 bytes, NUL padded).
+ * active bike byte at 0x0C, name at 0x14 (20 bytes, NUL padded).
  * The 32-bit checksum at 0x00 covers bytes 0x04..0x9F; the game rejects the
  * file as "a bogus Road Rash Save file" when it does not match.
  */
@@ -15,7 +15,6 @@
 #include <windows.h>
 #include <commctrl.h>
 #include <shellapi.h>
-#include <shlobj.h>
 #include <commdlg.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -23,9 +22,13 @@
 #include <string.h>
 #include <wchar.h>
 
+#include <objbase.h>
+#include <objidl.h>
+#include <gdiplus.h>
+
 #include "rrs_core.h"
 
-#define APP_TITLE      L"Road Rash save editor"
+#define APP_TITLE      L"Road Rash Game Save Editor"
 #define SAVE_SIZE      160
 #define TAG            0xCAFEDEADu
 #define OFF_CKSUM      0x00
@@ -38,14 +41,12 @@
 #define C_BG        RGB(0xF4, 0xF5, 0xF7)
 #define C_CARD      RGB(0xFF, 0xFF, 0xFF)
 #define C_BORDER    RGB(0xDF, 0xE3, 0xEA)
-#define C_HEADER    RGB(0x14, 0x18, 0x1F)
+#define C_DARK      RGB(0x14, 0x18, 0x1F)
 #define C_ACCENT    RGB(0xE2, 0x40, 0x1F)
 #define C_TEXT      RGB(0x1A, 0x1D, 0x23)
 #define C_MUTED     RGB(0x6B, 0x72, 0x80)
 #define C_OK        RGB(0x1E, 0x7A, 0x46)
 #define C_WARN      RGB(0xB4, 0x53, 0x0A)
-#define C_HEXBG     RGB(0x0F, 0x13, 0x18)
-#define C_HEXFG     RGB(0xD7, 0xDE, 0xE8)
 
 #define ID_OPEN    1001
 #define ID_SAVE    1002
@@ -53,8 +54,10 @@
 #define ID_NAME    1004
 #define ID_CASH    1005
 #define ID_BIKE    1006
-#define ID_HEX     1007
+#define ID_BACKUP  1007
 #define ID_MAXCASH 1008
+
+#define BANNER_H_DESIGN 200
 
 typedef struct { int id; const char *name; } BikeName;
 
@@ -66,22 +69,22 @@ static const BikeName kBikes[] = {
     {0x0E, "Stiletto"},
 };
 
-static HWND   g_main, g_open, g_save, g_revert, g_name, g_cash, g_bike, g_hex, g_max;
-static HFONT  g_font, g_fontBold, g_fontSmall, g_fontMono, g_fontTitle;
-static HBRUSH g_brEdit, g_brHex, g_brBg;
+static HWND   g_main, g_open, g_save, g_revert, g_name, g_cash, g_bike, g_backup, g_max;
+static HFONT  g_font, g_fontBold, g_fontSmall, g_fontTitle, g_fontSub;
+static HBRUSH g_brEdit, g_brBg;
 static HICON  g_icon;
 static int    g_dpi = 96;
 static int    g_hoverOpen, g_hoverSave, g_hoverRevert;
+
+static GpImage  *g_banner;
+static UINT      g_bannerW, g_bannerH;
+static ULONG_PTR g_gdiplus;
 
 static wchar_t g_path[MAX_PATH];
 static uint8_t g_orig[SAVE_SIZE];
 static uint8_t g_work[SAVE_SIZE];
 static int     g_loaded = 0;
 static int     g_busy = 0;
-
-static const wchar_t *kKnownHint =
-    L"Name, cash and bike are proven offsets. Bytes 0x30-0x9F hold track "
-    L"records and are never touched.";
 
 /* ---------------------------------------------------------------- utils */
 static int S(int v) { return MulDiv(v, g_dpi, 96); }
@@ -107,9 +110,38 @@ static int dpi_of(HWND hwnd) {
     return (d >= 72 && d <= 480) ? d : 96;
 }
 
+static void fill_rect(HDC dc, RECT r, COLORREF c) {
+    HBRUSH br = CreateSolidBrush(c);
+    FillRect(dc, &r, br);
+    DeleteObject(br);
+}
 
-static void finish_paint(HDC dc, const RECT *rc) {
-    (void)dc; (void)rc;
+/* vertical black gradient, keeps white text readable without a hard seam */
+static void scrim_gradient(HDC dc, RECT r, int topAlpha, int bottomAlpha) {
+    const int N = 64;
+    BITMAPINFO bi = {0};
+    bi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    bi.bmiHeader.biWidth = 1;
+    bi.bmiHeader.biHeight = -N;   /* top-down */
+    bi.bmiHeader.biPlanes = 1;
+    bi.bmiHeader.biBitCount = 32;
+    bi.bmiHeader.biCompression = BI_RGB;
+    void *bits = NULL;
+    HDC mem = CreateCompatibleDC(dc);
+    HBITMAP bmp = CreateDIBSection(mem, &bi, DIB_RGB_COLORS, &bits, NULL, 0);
+    if (!bmp) { DeleteDC(mem); return; }
+    HGDIOBJ ob = SelectObject(mem, bmp);
+    DWORD *px = (DWORD *)bits;
+    for (int i = 0; i < N; i++) {
+        int a = topAlpha + (bottomAlpha - topAlpha) * i / (N - 1);
+        px[i] = ((DWORD)a) << 24;
+    }
+    BLENDFUNCTION bf = {AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
+    AlphaBlend(dc, r.left, r.top, r.right - r.left, r.bottom - r.top,
+               mem, 0, 0, 1, N, bf);
+    SelectObject(mem, ob);
+    DeleteObject(bmp);
+    DeleteDC(mem);
 }
 
 static void round_card(HDC dc, RECT r, COLORREF fill, COLORREF border) {
@@ -123,10 +155,55 @@ static void round_card(HDC dc, RECT r, COLORREF fill, COLORREF border) {
     DeleteObject(pen);
 }
 
-static void fill_rect(HDC dc, RECT r, COLORREF c) {
-    HBRUSH br = CreateSolidBrush(c);
-    FillRect(dc, &r, br);
-    DeleteObject(br);
+/* --------------------------------------------------------------- banner */
+static void banner_load(HINSTANCE inst) {
+    HRSRC res = FindResourceW(inst, L"BANNER", RT_RCDATA);
+    if (!res) return;
+    HGLOBAL hg = LoadResource(inst, res);
+    if (!hg) return;
+    const void *data = LockResource(hg);
+    DWORD size = SizeofResource(inst, res);
+    if (!data || !size) return;
+
+    IStream *st = NULL;
+    if (FAILED(CreateStreamOnHGlobal(NULL, TRUE, &st)) || !st) return;
+    st->lpVtbl->Write(st, data, size, NULL);
+    LARGE_INTEGER zero;
+    zero.QuadPart = 0;
+    st->lpVtbl->Seek(st, zero, STREAM_SEEK_SET, NULL);
+
+    GpBitmap *bmp = NULL;
+    if (GdipCreateBitmapFromStream(st, &bmp) == 0 && bmp) {
+        g_banner = (GpImage *)bmp;
+        GdipGetImageWidth(g_banner, &g_bannerW);
+        GdipGetImageHeight(g_banner, &g_bannerH);
+    }
+    st->lpVtbl->Release(st);
+}
+
+/* cover-crop: fill the band without stretching, keep the face in frame */
+static void banner_draw(HDC dc, RECT dst) {
+    int dw = dst.right - dst.left, dh = dst.bottom - dst.top;
+    if (g_banner && g_bannerW && g_bannerH) {
+        double sx = (double)dw / g_bannerW, sy = (double)dh / g_bannerH;
+        double scale = sx > sy ? sx : sy;
+        int useW = (int)(dw / scale), useH = (int)(dh / scale);
+        if (useW > (int)g_bannerW) useW = g_bannerW;
+        if (useH > (int)g_bannerH) useH = g_bannerH;
+        int srcX = (int)(((int)g_bannerW - useW) * 0.15); /* bias the crop so the face clears the title */
+        int srcY = (int)(((int)g_bannerH - useH) * 0.35);
+        GpGraphics *g = NULL;
+        if (GdipCreateFromHDC(dc, &g) == 0 && g) {
+            GdipSetInterpolationMode(g, 7 /* HighQualityBicubic */);
+            GdipSetPixelOffsetMode(g, 2 /* Half */);
+            GdipDrawImageRectRectI(g, g_banner, dst.left, dst.top, dw, dh,
+                                   srcX, srcY, useW, useH, 2 /* UnitPixel */,
+                                   NULL, NULL, NULL);
+            GdipDeleteGraphics(g);
+            return;
+        }
+    }
+    fill_rect(dc, dst, C_DARK);
 }
 
 /* ---------------------------------------------------------- file format */
@@ -195,33 +272,12 @@ static void rebuild_work(void) {
     }
 }
 
-static void hex_dump(wchar_t *out, size_t cap) {
-    size_t used = 0;
-    for (int row = 0; row < 10; row++) {
-        int off = row * 16;
-        used += swprintf(out + used, cap - used, L"%04X  ", off);
-        for (int c = 0; c < 16; c++) {
-            used += swprintf(out + used, cap - used, L"%02X ", g_work[off + c]);
-            if (c == 7) used += swprintf(out + used, cap - used, L" ");
-        }
-        used += swprintf(out + used, cap - used, L" ");
-        for (int c = 0; c < 16; c++) {
-            uint8_t v = g_work[off + c];
-            out[used++] = (v >= 32 && v < 127) ? (wchar_t)v : L'.';
-        }
-        out[used++] = L'\r';
-        out[used++] = L'\n';
-    }
-    out[used] = 0;
-}
-
 /* ------------------------------------------------------------- controls */
 static HWND make_button(HWND parent, int id, const wchar_t *text) {
-    HWND h = CreateWindowExW(0, L"BUTTON", text,
-                             WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW,
-                             0, 0, 10, 10, parent, (HMENU)(INT_PTR)id,
-                             GetModuleHandleW(NULL), NULL);
-    return h;
+    return CreateWindowExW(0, L"BUTTON", text,
+                           WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW,
+                           0, 0, 10, 10, parent, (HMENU)(INT_PTR)id,
+                           GetModuleHandleW(NULL), NULL);
 }
 
 static HWND make_edit(HWND parent, int id, DWORD extra) {
@@ -241,7 +297,7 @@ static void add_bike_item(int id) {
         MultiByteToWideChar(CP_ACP, 0, name, -1, wname, 64);
         swprintf(text, 96, L"0x%02X   %ls", id, wname);
     } else {
-        swprintf(text, 96, L"0x%02X   (not catalogued)", id);
+        swprintf(text, 96, L"0x%02X", id);
     }
     int idx = (int)SendMessageW(g_bike, CB_ADDSTRING, 0, (LPARAM)text);
     SendMessageW(g_bike, CB_SETITEMDATA, idx, (LPARAM)id);
@@ -272,16 +328,9 @@ static void fill_form_from_work(void) {
     g_busy = 0;
 }
 
-static void refresh_view(void) {
-    wchar_t dump[16384];
-    hex_dump(dump, 16384);
-    SetWindowTextW(g_hex, dump);
-    InvalidateRect(g_main, NULL, FALSE);
-}
-
 static void set_status_line(wchar_t *out, size_t cap, COLORREF *colour) {
     if (!g_loaded) {
-        wcscpy(out, L"Open a .RRS file to begin.");
+        wcscpy(out, L"Open a game save to begin.");
         *colour = C_MUTED;
         return;
     }
@@ -323,8 +372,8 @@ static void draw_button(const DRAWITEMSTRUCT *di) {
     } else if (di->CtlID == ID_OPEN) {
         bg = (di->itemState & ODS_SELECTED) ? RGB(0x2C, 0x33, 0x42)
              : hover ? RGB(0x2C, 0x33, 0x42) : RGB(0x1E, 0x24, 0x2F);
-        border = hover ? RGB(0x55, 0x60, 0x74) : RGB(0x39, 0x41, 0x4F);
-        fg = RGB(0xF2, 0xF4, 0xF8);
+        border = hover ? RGB(0x6E, 0x79, 0x8C) : RGB(0x4A, 0x54, 0x63);
+        fg = RGB(0xF7, 0xF8, 0xFA);
     } else {
         bg = (di->itemState & ODS_SELECTED) ? RGB(0xE9, 0xEC, 0xF2)
              : hover ? RGB(0xF2, 0xF4, 0xF8) : C_CARD;
@@ -364,27 +413,41 @@ static void layout(void) {
     RECT rc;
     GetClientRect(g_main, &rc);
     int w = rc.right, h = rc.bottom;
-    int pad = S(24), hdr = S(96);
+    int pad = S(24), banner = S(BANNER_H_DESIGN);
+    int cardTop = banner + S(18);
+    int inner = w - pad * 2 - S(36);
 
-    MoveWindow(g_open, w - pad - S(118), S(30), S(118), S(36), TRUE);
+    MoveWindow(g_open, w - pad - S(160), S(24), S(160), S(38), TRUE);
 
-    int cardTop = hdr + S(20);
-    int x = pad + S(18), y = cardTop + S(46);
-    int nameW = (w - pad * 2 - S(36)) / 2;
+    int x = pad + S(18), y = cardTop + S(40);
+    int nameW = (int)(inner * 0.46);
+    int cashW = S(180);
+    int bikeW = inner - nameW - cashW - S(46);
+    if (bikeW < S(130)) bikeW = S(130);
 
     MoveWindow(g_name, x, y, nameW, S(30), TRUE);
-    MoveWindow(g_cash, x + nameW + S(24), y, S(160), S(30), TRUE);
-    MoveWindow(g_max,  x + nameW + S(24) + S(160) + S(8), y + S(4), S(46), S(22), TRUE);
+    int cx = x + nameW + S(16);
+    MoveWindow(g_cash, cx, y, cashW, S(30), TRUE);
+    MoveWindow(g_max,  cx + cashW + S(8), y + S(4), S(46), S(22), TRUE);
+    int bx = cx + cashW + S(46) + S(16);
+    MoveWindow(g_bike, bx, y, bikeW, S(220), TRUE);
 
-    int y2 = y + S(66);
-    MoveWindow(g_bike, x, y2, S(280), S(200), TRUE);
+    int by = h - S(24) - S(40);
+    int revertX = w - pad - S(150) - S(12) - S(110);
+    MoveWindow(g_save, w - pad - S(150), by, S(150), S(40), TRUE);
+    MoveWindow(g_revert, revertX, by, S(110), S(40), TRUE);
+    MoveWindow(g_backup, revertX - S(16) - S(210), by + S(10), S(210), S(22), TRUE);
+}
 
-    int hexTop = cardTop + S(228);
-    MoveWindow(g_hex, pad + S(6), hexTop, w - (pad + S(6)) * 2, h - hexTop - S(74), TRUE);
-
-    int by = h - S(24) - S(38);
-    MoveWindow(g_revert, w - pad - S(150) - S(12) - S(110), by, S(110), S(38), TRUE);
-    MoveWindow(g_save, w - pad - S(150), by, S(150), S(38), TRUE);
+static void draw_text_shadow(HDC dc, const wchar_t *text, RECT r, HFONT f,
+                             COLORREF c, UINT flags) {
+    RECT s = r;
+    OffsetRect(&s, S(1), S(1));
+    SelectObject(dc, f);
+    SetTextColor(dc, RGB(0, 0, 0));
+    DrawTextW(dc, text, -1, &s, flags);
+    SetTextColor(dc, c);
+    DrawTextW(dc, text, -1, &r, flags);
 }
 
 static void paint(HDC dc0, const RECT *update) {
@@ -395,86 +458,57 @@ static void paint(HDC dc0, const RECT *update) {
     HGDIOBJ ob = SelectObject(dc, bmp);
 
     int w = rc.right, h = rc.bottom;
-    int pad = S(24), hdr = S(96);
+    int pad = S(24), banner = S(BANNER_H_DESIGN);
 
     fill_rect(dc, rc, C_BG);
-    fill_rect(dc, (RECT){0, 0, w, hdr}, C_HEADER);
-    fill_rect(dc, (RECT){0, 0, S(6), hdr}, C_ACCENT);
+
+    RECT band = {0, 0, w, banner};
+    banner_draw(dc, band);
+    scrim_gradient(dc, band, 10, 216);
 
     SetBkMode(dc, TRANSPARENT);
-    SelectObject(dc, g_fontTitle);
-    SetTextColor(dc, RGB(255, 255, 255));
-    RECT tr = {pad, S(20), w - pad - S(150), S(60)};
-    DrawTextW(dc, L"Road Rash Save Editor", -1, &tr, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+
+    RECT tr = {pad, banner - S(72), w - pad - S(190), banner - S(36)};
+    draw_text_shadow(dc, L"Road Rash Game Save Editor", tr, g_fontTitle,
+                     RGB(255, 255, 255), DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+
+    RECT sr = {pad, banner - S(34), w - pad - S(190), banner - S(10)};
+    draw_text_shadow(dc, g_loaded ? g_path : L"No save loaded",
+                     sr, g_fontSub, RGB(0xD8, 0xDE, 0xE8),
+                     DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+
+    int cardTop = banner + S(18);
+    RECT card = {pad, cardTop, w - pad, cardTop + S(92)};
+    round_card(dc, card, C_CARD, C_BORDER);
 
     SelectObject(dc, g_fontSmall);
-    SetTextColor(dc, RGB(0x9A, 0xA3, 0xB2));
-    RECT sr = {pad, S(56), w - pad - S(150), S(84)};
-    if (g_loaded) {
-        wchar_t line[MAX_PATH + 64];
-        swprintf(line, MAX_PATH + 64, L"%ls   -   %d bytes", g_path, SAVE_SIZE);
-        DrawTextW(dc, line, -1, &sr, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS | DT_VCENTER);
-    } else {
-        DrawTextW(dc, L"No save loaded - open a .RRS file, or drag one onto this window",
-                  -1, &sr, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
-    }
-
-    int cardTop = hdr + S(20);
-    RECT card1 = {pad, cardTop, w - pad, cardTop + S(196)};
-    round_card(dc, card1, C_CARD, C_BORDER);
-
-    SelectObject(dc, g_fontBold);
     SetTextColor(dc, C_MUTED);
-    RECT lab = {pad + S(18), cardTop + S(14), w - pad, cardTop + S(32)};
-    DrawTextW(dc, L"PROFILE", -1, &lab, DT_LEFT | DT_SINGLELINE);
+    int x = pad + S(18), y = cardTop + S(40);
+    int inner = w - pad * 2 - S(36);
+    int nameW = (int)(inner * 0.46);
+    int cashW = S(180);
+    int bikeW = inner - nameW - cashW - S(46);
+    if (bikeW < S(130)) bikeW = S(130);
 
-    SelectObject(dc, g_fontSmall);
-    int x = pad + S(18), y = cardTop + S(46);
-    int nameW = (w - pad * 2 - S(36)) / 2;
-    RECT l1 = {x, y - S(20), x + nameW, y - S(2)};
+    RECT l1 = {x, y - S(22), x + nameW, y - S(4)};
     DrawTextW(dc, L"Player name", -1, &l1, DT_LEFT | DT_SINGLELINE);
-    RECT l2 = {x + nameW + S(24), y - S(20), x + nameW + S(24) + S(160), y - S(2)};
+    int cx = x + nameW + S(16);
+    RECT l2 = {cx, y - S(22), cx + cashW + S(50), y - S(4)};
     DrawTextW(dc, L"Cash ($)", -1, &l2, DT_LEFT | DT_SINGLELINE);
+    int bx = cx + cashW + S(46) + S(16);
+    RECT l3 = {bx, y - S(22), bx + bikeW, y - S(4)};
+    DrawTextW(dc, L"Bike", -1, &l3, DT_LEFT | DT_SINGLELINE);
 
-    int y2 = y + S(66);
-    RECT l3 = {x, y2 - S(20), x + S(280), y2 - S(2)};
-    DrawTextW(dc, L"Bike (byte 0x0C)", -1, &l3, DT_LEFT | DT_SINGLELINE);
-    RECT hint = {x + S(296), y2 - S(2), w - pad - S(18), y2 + S(26)};
-    DrawTextW(dc, L"Only ids proven from real saves are named.", -1, &hint,
-              DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
-
-    /* read-only: progression header bytes */
-    SelectObject(dc, g_fontSmall);
-    SetTextColor(dc, C_MUTED);
-    RECT hl = {x, y2 + S(40), x + S(150), y2 + S(58)};
-    DrawTextW(dc, L"Header 0x08-0x0F", -1, &hl, DT_LEFT | DT_SINGLELINE);
-    wchar_t hdrHex[64];
-    swprintf(hdrHex, 64, L"%02X %02X %02X %02X   %02X %02X %02X %02X",
-             g_work[0x08], g_work[0x09], g_work[0x0A], g_work[0x0B],
-             g_work[0x0C], g_work[0x0D], g_work[0x0E], g_work[0x0F]);
-    SelectObject(dc, g_fontMono);
-    SetTextColor(dc, C_TEXT);
-    RECT hv = {x + S(150), y2 + S(36), w - pad, y2 + S(58)};
-    DrawTextW(dc, hdrHex, -1, &hv, DT_LEFT | DT_SINGLELINE);
-
-    /* input borders */
     HPEN penBorder = CreatePen(PS_SOLID, 1, C_BORDER);
     HGDIOBJ opn = SelectObject(dc, penBorder);
     HGDIOBJ obr = SelectObject(dc, GetStockObject(NULL_BRUSH));
     RECT e1 = {x - S(5), y - S(5), x + nameW + S(5), y + S(35)};
     RoundRect(dc, e1.left, e1.top, e1.right, e1.bottom, S(6), S(6));
-    int cx = x + nameW + S(24);
-    RECT e2 = {cx - S(5), y - S(5), cx + S(160) + S(5), y + S(35)};
+    RECT e2 = {cx - S(5), y - S(5), cx + cashW + S(5), y + S(35)};
     RoundRect(dc, e2.left, e2.top, e2.right, e2.bottom, S(6), S(6));
     SelectObject(dc, obr);
     SelectObject(dc, opn);
     DeleteObject(penBorder);
-
-    int hexTop = cardTop + S(228);
-    RECT capt = {pad + S(6), hexTop - S(24), w - pad, hexTop - S(4)};
-    SelectObject(dc, g_fontBold);
-    SetTextColor(dc, C_MUTED);
-    DrawTextW(dc, L"FILE CONTENT - 160 BYTES", -1, &capt, DT_LEFT | DT_SINGLELINE);
 
     wchar_t status[512];
     COLORREF sc;
@@ -483,31 +517,24 @@ static void paint(HDC dc0, const RECT *update) {
     HBRUSH dotBr = CreateSolidBrush(sc);
     HGDIOBJ od = SelectObject(dc, dotBr);
     HGDIOBJ odp = SelectObject(dc, GetStockObject(NULL_PEN));
-    int dotY = h - S(24) - S(38) + S(19);
+    int dotY = cardTop + S(92) + S(32);
     Ellipse(dc, pad, dotY - S(4), pad + S(9), dotY + S(5));
     SelectObject(dc, od);
     SelectObject(dc, odp);
     DeleteObject(dotBr);
 
     SetTextColor(dc, sc);
-    RECT st = {pad + S(18), h - S(24) - S(38), w - pad - S(300), h - S(24)};
+    RECT st = {pad + S(18), dotY - S(12), w - pad, dotY + S(13)};
     DrawTextW(dc, status, -1, &st, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
-
-    if (!g_loaded) {
-        SetTextColor(dc, C_MUTED);
-        RECT h2 = {pad, h - S(70), w - pad, h - S(52)};
-        DrawTextW(dc, kKnownHint, -1, &h2, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
-    }
 
     BitBlt(dc0, 0, 0, w, h, dc, 0, 0, SRCCOPY);
     SelectObject(dc, ob);
     DeleteObject(bmp);
     DeleteDC(dc);
-    finish_paint(dc0, update);
+    (void)update;
 }
 
 /* --------------------------------------------------------------- actions */
-
 static int try_load(const wchar_t *path) {
     wchar_t err[256];
     if (!load_save(path, err, 256)) {
@@ -516,7 +543,7 @@ static int try_load(const wchar_t *path) {
     }
     wcscpy(g_path, path);
     fill_form_from_work();
-    refresh_view();
+    InvalidateRect(g_main, NULL, FALSE);
     EnableWindow(g_save, TRUE);
     EnableWindow(g_revert, TRUE);
     return 1;
@@ -531,7 +558,7 @@ static void do_open(void) {
     ofn.lpstrFile = file;
     ofn.nMaxFile = MAX_PATH;
     ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_HIDEREADONLY;
-    ofn.lpstrTitle = L"Open a Road Rash save";
+    ofn.lpstrTitle = L"Open game save";
     if (!GetOpenFileNameW(&ofn)) return;
     try_load(file);
 }
@@ -546,30 +573,63 @@ static int write_file(const wchar_t *path, const uint8_t *data) {
     return ok;
 }
 
+/* "<stem> boosted.RRS", next to the original */
+static void boosted_path(const wchar_t *src, wchar_t *out, size_t cap) {
+    const wchar_t *base = wcsrchr(src, L'\\');
+    if (!base) base = wcsrchr(src, L'/');
+    base = base ? base + 1 : src;
+    size_t dirLen = (size_t)(base - src);
+
+    wchar_t stem[MAX_PATH];
+    wcsncpy(stem, base, MAX_PATH - 1);
+    stem[MAX_PATH - 1] = 0;
+    size_t n = wcslen(stem);
+    if (n > 4 && _wcsicmp(stem + n - 4, L".RRS") == 0) stem[n - 4] = 0;
+
+    swprintf(out, cap, L"%.*ls%ls boosted.RRS", (int)dirLen, src, stem);
+}
+
 static void do_save(void) {
     if (!g_loaded) return;
     rebuild_work();
     rrs_write32(g_work, OFF_CKSUM, rrs_checksum(g_work));
 
-    wchar_t bak[MAX_PATH + 8];
-    swprintf(bak, MAX_PATH + 8, L"%ls.bak", g_path);
-    if (GetFileAttributesW(bak) == INVALID_FILE_ATTRIBUTES) {
-        CopyFileW(g_path, bak, FALSE);
+    int backup_copy = (int)SendMessageW(g_backup, BM_GETCHECK, 0, 0) == BST_CHECKED;
+    wchar_t target[MAX_PATH + 32];
+    wchar_t bak[MAX_PATH + 32] = L"";
+
+    if (backup_copy) {
+        boosted_path(g_path, target, MAX_PATH + 32);
+    } else {
+        wcscpy(target, g_path);
+        swprintf(bak, MAX_PATH + 32, L"%ls.bak", g_path);
+        if (GetFileAttributesW(bak) == INVALID_FILE_ATTRIBUTES)
+            CopyFileW(g_path, bak, FALSE);
     }
-    if (!write_file(g_path, g_work)) {
-        wchar_t msg[320];
-        swprintf(msg, 320, L"Could not write the file (%lu).\n\n"
+
+    if (!write_file(target, g_work)) {
+        wchar_t msg[360];
+        swprintf(msg, 360, L"Could not write the file (%lu).\n\n"
                            L"If the game or Steam is running, close it and try again.",
                  GetLastError());
         MessageBoxW(g_main, msg, APP_TITLE, MB_ICONERROR | MB_OK);
         return;
     }
+
+    wcscpy(g_path, target);
     memcpy(g_orig, g_work, SAVE_SIZE);
-    refresh_view();
-    wchar_t msg[400];
-    swprintf(msg, 400, L"Saved.\n\nChecksum 0x%08lX - the game will load this file.\n"
-                       L"Original copy kept as:\n%ls",
-             (unsigned long)rrs_read32(g_work, OFF_CKSUM), bak);
+    InvalidateRect(g_main, NULL, FALSE);
+
+    wchar_t msg[560];
+    if (backup_copy) {
+        swprintf(msg, 560, L"Saved as a new file - your original is untouched.\n\n"
+                           L"%ls\n\nChecksum 0x%08lX - the game will load it.",
+                 target, (unsigned long)rrs_read32(g_work, OFF_CKSUM));
+    } else {
+        swprintf(msg, 560, L"Saved.\n\nChecksum 0x%08lX - the game will load this file.\n"
+                           L"Original copy kept as:\n%ls",
+                 (unsigned long)rrs_read32(g_work, OFF_CKSUM), bak);
+    }
     MessageBoxW(g_main, msg, APP_TITLE, MB_ICONINFORMATION | MB_OK);
 }
 
@@ -582,7 +642,7 @@ static LRESULT CALLBACK btn_proc(HWND h, UINT m, WPARAM wp, LPARAM lp,
         TRACKMOUSEEVENT t = {sizeof(t), TME_LEAVE, h, 0};
         TrackMouseEvent(&t);
         int *flag = (int *)ref;
-        if (!*flag) { *flag = 1; InvalidateRect(h, NULL, FALSE); }
+        if (*flag == 0) { *flag = 1; InvalidateRect(h, NULL, FALSE); }
         break;
     }
     case WM_MOUSELEAVE:
@@ -601,7 +661,7 @@ static void on_command(WPARAM wp) {
         if (code == BN_CLICKED && g_loaded) {
             memcpy(g_work, g_orig, SAVE_SIZE);
             fill_form_from_work();
-            refresh_view();
+            InvalidateRect(g_main, NULL, FALSE);
         }
         break;
     case ID_MAXCASH:
@@ -609,16 +669,12 @@ static void on_command(WPARAM wp) {
         break;
     case ID_NAME:
     case ID_CASH:
-        if (code == EN_CHANGE && !g_busy && g_loaded) {
-            rebuild_work();
-            refresh_view();
-        }
+        if (code == EN_CHANGE && !g_busy && g_loaded)
+            InvalidateRect(g_main, NULL, FALSE);
         break;
     case ID_BIKE:
-        if (code == CBN_SELCHANGE && !g_busy && g_loaded) {
-            rebuild_work();
-            refresh_view();
-        }
+        if (code == CBN_SELCHANGE && !g_busy && g_loaded)
+            InvalidateRect(g_main, NULL, FALSE);
         break;
     }
 }
@@ -627,16 +683,17 @@ static LRESULT CALLBACK wnd_proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
     switch (m) {
     case WM_CREATE: {
         g_dpi = dpi_of(h);
-        g_font     = make_font(10, 0, L"Segoe UI");
-        g_fontBold = make_font(10, 1, L"Segoe UI");
+        g_font      = make_font(10, 0, L"Segoe UI");
+        g_fontBold  = make_font(10, 1, L"Segoe UI");
         g_fontSmall = make_font(8, 0, L"Segoe UI");
-        g_fontTitle = make_font(20, 1, L"Segoe UI");
-        g_fontMono = make_font(9, 0, L"Consolas");
+        g_fontSub   = make_font(9, 0, L"Segoe UI");
+        g_fontTitle = make_font(19, 1, L"Segoe UI");
         g_brEdit = CreateSolidBrush(C_CARD);
-        g_brHex = CreateSolidBrush(C_HEXBG);
         g_brBg = CreateSolidBrush(C_BG);
 
-        g_open   = make_button(h, ID_OPEN, L"Open .RRS");
+        banner_load(GetModuleHandleW(NULL));
+
+        g_open   = make_button(h, ID_OPEN, L"Open Game Save");
         g_save   = make_button(h, ID_SAVE, L"Save");
         g_revert = make_button(h, ID_REVERT, L"Revert");
         g_max    = make_button(h, ID_MAXCASH, L"Max");
@@ -644,29 +701,28 @@ static LRESULT CALLBACK wnd_proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         g_name = make_edit(h, ID_NAME, ES_AUTOHSCROLL);
         g_cash = make_edit(h, ID_CASH, ES_NUMBER | ES_AUTOHSCROLL);
 
+        g_backup = CreateWindowExW(0, L"BUTTON", L"backup current gamesave",
+                                   WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
+                                   0, 0, 10, 10, h, (HMENU)ID_BACKUP,
+                                   GetModuleHandleW(NULL), NULL);
+
         g_bike = CreateWindowExW(0, L"COMBOBOX", L"",
                                  WS_CHILD | WS_VISIBLE | WS_TABSTOP |
                                      CBS_DROPDOWNLIST | WS_VSCROLL,
                                  0, 0, 10, 200, h, (HMENU)ID_BIKE,
                                  GetModuleHandleW(NULL), NULL);
 
-        g_hex = CreateWindowExW(0, L"EDIT", L"",
-                                WS_CHILD | WS_VISIBLE | ES_MULTILINE |
-                                    ES_READONLY | WS_VSCROLL | ES_NOHIDESEL,
-                                0, 0, 10, 10, h, (HMENU)ID_HEX,
-                                GetModuleHandleW(NULL), NULL);
-
         SendMessageW(g_name, WM_SETFONT, (WPARAM)g_font, TRUE);
         SendMessageW(g_cash, WM_SETFONT, (WPARAM)g_font, TRUE);
         SendMessageW(g_bike, WM_SETFONT, (WPARAM)g_font, TRUE);
-        SendMessageW(g_hex,  WM_SETFONT, (WPARAM)g_fontMono, TRUE);
         SendMessageW(g_open, WM_SETFONT, (WPARAM)g_fontBold, TRUE);
         SendMessageW(g_save, WM_SETFONT, (WPARAM)g_fontBold, TRUE);
         SendMessageW(g_revert, WM_SETFONT, (WPARAM)g_fontBold, TRUE);
         SendMessageW(g_max, WM_SETFONT, (WPARAM)g_fontSmall, TRUE);
+        SendMessageW(g_backup, WM_SETFONT, (WPARAM)g_font, TRUE);
 
         SendMessageW(g_cash, EM_SETLIMITTEXT, 10, 0);
-        SendMessageW(g_name, EM_SETLIMITTEXT, 20, 0);
+        SendMessageW(g_name, EM_SETLIMITTEXT, 19, 0);
 
         SetWindowSubclass(g_open, btn_proc, 1, (DWORD_PTR)&g_hoverOpen);
         SetWindowSubclass(g_save, btn_proc, 2, (DWORD_PTR)&g_hoverSave);
@@ -678,16 +734,13 @@ static LRESULT CALLBACK wnd_proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         layout();
         return 0;
     }
-    case WM_COMMAND:
-        on_command(wp);
-        return 0;
     case WM_SIZE:
         if (wp != SIZE_MINIMIZED) layout();
         return 0;
     case WM_GETMINMAXINFO: {
         MINMAXINFO *mm = (MINMAXINFO *)lp;
-        mm->ptMinTrackSize.x = S(720);
-        mm->ptMinTrackSize.y = S(600);
+        mm->ptMinTrackSize.x = S(780);
+        mm->ptMinTrackSize.y = S(470);
         return 0;
     }
     case WM_ERASEBKGND:
@@ -711,18 +764,16 @@ static LRESULT CALLBACK wnd_proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         return (LRESULT)g_brEdit;
     }
     case WM_CTLCOLORSTATIC:
+    case WM_CTLCOLORBTN:
     case WM_CTLCOLORLISTBOX: {
         HDC dc = (HDC)wp;
-        HWND ctl = (HWND)lp;
-        if (ctl == g_hex) {
-            SetBkColor(dc, C_HEXBG);
-            SetTextColor(dc, C_HEXFG);
-            return (LRESULT)g_brHex;
-        }
-        SetBkColor(dc, C_CARD);
+        SetBkColor(dc, C_BG);
         SetTextColor(dc, C_TEXT);
-        return (LRESULT)g_brEdit;
+        return (LRESULT)g_brBg;
     }
+    case WM_COMMAND:
+        on_command(wp);
+        return 0;
     case WM_DROPFILES: {
         wchar_t file[MAX_PATH];
         HDROP drop = (HDROP)wp;
@@ -757,7 +808,7 @@ static void apply_dark_titlebar(HWND h) {
 }
 
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
-    (void)prev; (void)cmd;
+    (void)prev;
     INITCOMMONCONTROLSEX icc = {sizeof(icc), ICC_STANDARD_CLASSES};
     InitCommonControlsEx(&icc);
 
@@ -767,8 +818,12 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
     if (setCtx) setCtx((HANDLE)-4 /* PER_MONITOR_AWARE_V2 */);
     else SetProcessDPIAware();
 
-    g_icon = (HICON)LoadImageW(GetModuleHandleW(NULL), L"APPICON", IMAGE_ICON,
-                               0, 0, LR_DEFAULTSIZE | LR_SHARED);
+    GdiplusStartupInput gsi = {0};
+    gsi.GdiplusVersion = 1;
+    if (GdiplusStartup(&g_gdiplus, &gsi, NULL) != 0) g_gdiplus = 0;
+
+    g_icon = (HICON)LoadImageW(inst, L"APPICON", IMAGE_ICON, 0, 0,
+                               LR_DEFAULTSIZE | LR_SHARED);
 
     WNDCLASSEXW wc = {0};
     wc.cbSize = sizeof(wc);
@@ -782,12 +837,10 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
     wc.lpszClassName = L"RRSE_WINDOW";
     RegisterClassExW(&wc);
 
-    int dpi = dpi_of(NULL);
-    g_dpi = dpi;
-    int w = MulDiv(880, dpi, 96), h = MulDiv(720, dpi, 96);
+    g_dpi = dpi_of(NULL);
+    int w = MulDiv(880, g_dpi, 96), h = MulDiv(480, g_dpi, 96);
     int scrW = GetSystemMetrics(SM_CXSCREEN), scrH = GetSystemMetrics(SM_CYSCREEN);
-    g_main = CreateWindowExW(0, L"RRSE_WINDOW", APP_TITLE,
-                             WS_OVERLAPPEDWINDOW,
+    g_main = CreateWindowExW(0, L"RRSE_WINDOW", APP_TITLE, WS_OVERLAPPEDWINDOW,
                              (scrW - w) / 2, (scrH - h) / 2, w, h,
                              NULL, NULL, inst, NULL);
     if (!g_main) return 1;
@@ -815,5 +868,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
             DispatchMessageW(&msg);
         }
     }
+    if (g_banner) GdipDisposeImage(g_banner);
+    if (g_gdiplus) GdiplusShutdown(g_gdiplus);
     return (int)msg.wParam;
 }

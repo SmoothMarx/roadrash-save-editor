@@ -1,5 +1,5 @@
-ROAD RASH SAVE EDITOR - Windows
-================================
+ROAD RASH GAME SAVE EDITOR - Windows
+====================================
 
 A small native Windows program (no install, no Python, no .NET) that edits PC
 Road Rash .RRS save files and fixes the checksum so the game loads them.
@@ -13,28 +13,28 @@ recalculates that checksum every time it saves, so the file is accepted.
 HOW TO USE IT
 -------------
 1. Run RoadRashSaveEditor.exe.
-2. Click "Open .RRS", or drag a save file onto the window.
+2. Click "Open Game Save", or drag a save file onto the window, or start the
+   program with a file:  RoadRashSaveEditor.exe "C:\path\to\save.RRS"
 3. Edit the player name, the cash, or the bike.
-4. Click Save. A copy of the original is written as <name>.RRS.bak the first
-   time, so you can always go back.
+4. Click Save.
+
+Saving
+  checkbox off   the save is updated in place, and the untouched original is
+                 copied to <name>.RRS.bak the first time.
+  checkbox on    ("backup current gamesave") nothing is overwritten: the edited
+                 save is written next to it as "<name> boosted.RRS".
 
 The status line at the bottom always tells you the truth:
   green  checksum verified, the game will load this file
   amber  stale checksum or unsaved changes - Save fixes it
 
-You can also double-click an .RRS file and choose this program once, or start
-it from a command line:
-  RoadRashSaveEditor.exe "C:\path\to\save.RRS"
-
-WHAT IT TOUCHES
----------------
+WHAT IT EDITS
+-------------
   name   bytes 0x14-0x27 (19 characters, ASCII, NUL padded)
   cash   bytes 0x10-0x13 (unsigned 32-bit, max 4,294,967,295)
-  bike   byte  0x0C  (only 00 Banzai, 03 Killer Rat, 0D Perro Grande and
-                      0E Stiletto are named, because only those were proven
-                      from saves the game itself wrote)
+  bike   byte  0x0C  (00 Banzai, 03 Killer Rat, 0D Perro Grande, 0E Stiletto)
   cksum  bytes 0x00-0x03, always recalculated
-  other  bytes 0x04-0x0F and 0x28-0x9F are never touched
+Everything else is left exactly as it was.
 
 WHERE THE SAVES ARE
 -------------------
@@ -46,14 +46,15 @@ WINDOWS SMARTSCREEN
 -------------------
 The .exe is not code-signed, so Windows may show "Windows protected your PC"
 the first time. Click "More info" then "Run anyway". The program has no
-network access and writes nothing except the save file and its .bak.
+network access and writes nothing except the save file and its copies.
 
 VERIFIED
 --------
 The checksum code in this .exe was checked against four saves written by the
-game itself (0x0063223A, 0x004652BD, 0xFFB99DDD, 0x001649A7 - all exact) and
-against the hand-edited save the game rejected. Saves edited with this tool
-carry a matching checksum.
+game itself (0x0063223A, 0x004652BD, 0xFFB99DDD, 0x001649A7 - all exact), and
+the writer was checked by loading each real save and saving it untouched: the
+result is byte-identical. Saves edited with this tool carry a matching
+checksum.
 
 Road Rash is a trademark of Electronic Arts. Personal save utility; no game
 data is included or redistributed.

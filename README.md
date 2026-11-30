@@ -1,24 +1,33 @@
-# Road Rash .RRS save editor
+# Road Rash Game Save Editor
 
 Edits PC Road Rash save files (Road Rash 95 / the Steam 30th Anniversary
 release) without the game rejecting them as *"a bogus Road Rash Save file."*
+
+![The Windows app](docs/windows-app.png)
 
 Four parts, no external dependencies:
 
 | File | What it is |
 |---|---|
-| `dist/RoadRashSaveEditor.exe` | **the Windows app**: native Win32, 316 KB, no Python, no .NET, no installer. |
-| `win32/` | C source of that app (`main.c`, `rrs_core.h`, resources, icon, `build.sh`, `selftest.c`). |
+| `dist/RoadRashSaveEditor.exe` | **the Windows app**: native Win32, 395 KB, no Python, no .NET, no installer. |
+| `win32/` | C source of that app (`main.c`, `rrs_core.h`, banner, icon, `build.sh`, `selftest.c`). |
 | `rrs.py` | the format as a Python module: parse, checksum, edit, write. Also a self-test. |
 | `rrs_editor.pyw` | the same editor in Python/tkinter (if you'd rather run source). Saves in place, keeps a `.bak`. |
 | `rrs_editor.html` | zero-install version: drag a save in, edit, download the fixed file. Runs in any browser. |
 
 ## The Windows app
 
-`dist/RoadRashSaveEditor.exe` — open a `.RRS` (button, drag-and-drop, or
+`dist/RoadRashSaveEditor.exe` — open a game save (button, drag-and-drop, or
 double-click/"open with"), edit name / cash / bike, press Save. The checksum is
-recomputed on every save, the original is kept as `<file>.RRS.bak` the first
-time, and the status line says in colour whether the file will load.
+recomputed on every save and the status line says in colour whether the file
+will load.
+
+Two ways to save:
+
+- **plain Save** — updates the save in place and copies the untouched original
+  to `<file>.RRS.bak` the first time.
+- **"backup current gamesave"** (checkbox next to Revert) — nothing is
+  overwritten: the edited save is written beside it as `<name> boosted.RRS`.
 
 ```
 win32/build.sh        # cross-compiles on Linux with mingw-w64, or run under MSYS2
@@ -137,7 +146,7 @@ by loading a real file and saving it untouched - the result has to be
 byte-identical.
 
 `dist/RoadRashSaveEditor.exe` — 316 KB, PE32+ x86-64, sha256
-`47abe152693716365aece2e8d535917e9a558469011ea11fa4d2947f5d80474a`.
+`e01b5bc079b9dce135e32fa40d3ef591f4b9ca24974184bf1093f153a3f8aa5b`.
 Screenshots in `docs/`.
 
 ## Building the Windows .exe
