@@ -108,3 +108,19 @@ the level field.
   button is a small step from the bike id field.
 - **Busted / crash counters** - cosmetic, but easy once the method is set.
 - **Character** - Axle, Teflon Mike, etc., if that lives in `0x08`.
+
+### Evidence from the busted save (same career, later)
+
+`fixtures/busted-level3.RRS` is the same career as `stiletto.RRS` after a lot
+more racing (cash 2,685 -> 194,800, bike changed to Diablo Vipera N). Against
+`stiletto.RRS`:
+
+| Offset | stiletto | busted | what it means |
+|---|---|---|---|
+| `0x0A`, `0x0B` | 2, 3 | 2, 3 | **unchanged through many races** - per-level fields, not win counters |
+| `0x0D` | 2 | 5 | advanced by racing - races completed in the level is the best fit |
+| `0x0E` | 2 | 0 | moved the other way, still unexplained |
+| `0x30`-`0x9F` | - | - | 20 of 28 dwords changed: per-race results/times, not a single flag |
+
+A bust is a transient jail screen, so this save cannot prove a "busted" byte
+exists - that needs a save from the same minute before and after a bust.
