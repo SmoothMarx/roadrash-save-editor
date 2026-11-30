@@ -63,3 +63,14 @@ checksum.
 
 Road Rash is a trademark of Electronic Arts. Personal save utility; no game
 data is included or redistributed.
+
+NEW GAME SAVE
+  New Save builds a fresh career from the boxes: character, level, bike,
+  name, cash and the race boxes. Anything you do not set comes from a base
+  template (a real fresh career), so the file is always complete and valid.
+  Save with nothing open does the same thing.
+
+SOUNDTRACK
+  Put MP3s in a "songs" folder next to the exe (a "music" folder works too)
+  and the app plays them shuffled on start. The two buttons at the top right
+  of the banner are mute/unmute and next track. No songs, no buttons.

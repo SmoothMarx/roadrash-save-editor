@@ -10,7 +10,7 @@ $RC app.rc -O coff -o app_res.o
 $CC -O2 -std=c11 -municode -mwindows -Wall -Wextra \
     -o RoadRashSaveEditor.exe main.c app_res.o \
     -lcomctl32 -lshell32 -lcomdlg32 -lgdi32 -luser32 -lole32 -lgdiplus \
-    -lmsimg32 -lshlwapi
+    -lmsimg32 -lshlwapi -lwinmm
 
 # console self-test binary: same checksum code, run against real saves
 $CC -O2 -std=c11 -Wall -Wextra -o selftest.exe selftest.c

@@ -183,7 +183,7 @@ by loading a real file and saving it untouched - the result has to be
 byte-identical.
 
 `dist/RoadRashSaveEditor.exe` — 316 KB, PE32+ x86-64, sha256
-`6a25712ed6aba2dc4cad1de08e731f133dcb2793c72809301544220208e8807a`.
+`05db4abc7e27e69eb0487d395aceffaa78be6420c9ef670e010a47fadb95de7f`.
 Screenshots in `docs/`.
 
 ## Building the Windows .exe
@@ -210,3 +210,15 @@ pyinstaller --onefile --windowed --name RoadRashSaveEditor rrs_editor.pyw
   a browser only downloads.
 - Road Rash is EA's property; this is a personal save-format utility, not a
   redistribution of game data.
+
+## New save builder and soundtrack
+
+**New Save** (banner, bottom right) writes a fresh career from the form:
+character, level, bike, name, cash and the five race boxes. Anything left alone
+comes from an embedded base template - a real fresh career the game itself
+wrote - so the file is always a complete, checksum-valid 160-byte save. With
+nothing open, `Save` does the same thing and asks where to put the file.
+
+**Soundtrack**: any `.mp3` in a `songs\` (or `music\`) folder next to the exe
+is played shuffled at start, with mute and next-track buttons at the top right
+of the banner. No songs, no buttons - the app ships silent.

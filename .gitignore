@@ -3,3 +3,6 @@ __pycache__/
 win32/*.o
 win32/selftest.exe
 win32/RoadRashSaveEditor.exe
+# commercial music: shipped in the local zip, never committed
+dist/songs/
+dist/*-with-songs.zip

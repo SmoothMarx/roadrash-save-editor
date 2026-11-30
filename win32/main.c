@@ -14,6 +14,7 @@
 
 #include <windows.h>
 #include <commctrl.h>
+#include <mmsystem.h>
 #include <shellapi.h>
 #include <commdlg.h>
 #include <stdint.h>
@@ -61,6 +62,7 @@
 #define ID_MAXCASH 1008
 #define ID_CHAR    1009
 #define ID_LEVEL   1010
+#define ID_NEW     1011
 
 /* item data for a class header row inside the bike list */
 #define BIKE_SEP   (-1)
@@ -128,7 +130,7 @@ static const BikeName kChars[] = {
 };
 
 static HWND   g_main, g_open, g_save, g_revert, g_name, g_cash, g_bike, g_char,
-              g_level, g_backup, g_max;
+              g_level, g_new, g_backup, g_max;
 static HFONT  g_font, g_fontBold, g_fontSmall, g_fontTitle, g_fontSub;
 static HBRUSH g_brEdit, g_brBg;
 static HICON  g_icon;
@@ -136,7 +138,18 @@ static int    g_dpi = 96;
 static int    g_hoverOpen, g_hoverSave, g_hoverRevert;
 static int    g_backup_checked = 0;
 static int    g_bike_last = -1;   /* last real bike selection */
-static int    g_race_bits = 0;    /* races won this level, bit 0 = The City */
+static uint8_t g_template[SAVE_SIZE];
+static int     g_have_template = 0;
+static int     g_race_bits = 0;
+
+/* ---- soundtrack: any *.mp3 in songs\ or music\ next to the exe ---- */
+#define MAX_SONGS 32
+#define SONG_TIMER 1
+static wchar_t g_songs[MAX_SONGS][MAX_PATH];
+static int     g_song_count = 0;
+static int     g_track = -1;
+static int     g_music_open = 0;
+static int     g_muted = 0;    /* races won this level, bit 0 = The City */
 
 static GpImage  *g_banner, *g_logo;
 static UINT      g_bannerW, g_bannerH, g_logoW, g_logoH;
@@ -471,7 +484,7 @@ static void fill_form_from_work(void) {
 
 static void set_status_line(wchar_t *out, size_t cap, COLORREF *colour) {
     if (!g_loaded) {
-        wcscpy(out, L"Open a game save to begin.");
+        wcscpy(out, L"Pick a character, level and bike, then New Save - or open an existing save.");
         *colour = C_MUTED;
         return;
     }
@@ -645,6 +658,141 @@ static void draw_button(const DRAWITEMSTRUCT *di) {
     }
 }
 
+/* --------------------------------------------------------------- music */
+static void music_scan(void) {
+    wchar_t dir[MAX_PATH], pat[MAX_PATH];
+    const wchar_t *subs[] = { L"\\songs\\*.mp3", L"\\music\\*.mp3" };
+    g_song_count = 0;
+    if (!GetModuleFileNameW(NULL, dir, MAX_PATH)) return;
+    wchar_t *slash = wcsrchr(dir, L'\\');
+    if (slash) *slash = 0;
+
+    for (size_t k = 0; k < sizeof(subs) / sizeof(subs[0]) && g_song_count < MAX_SONGS; k++) {
+        if (swprintf(pat, MAX_PATH, L"%ls%ls", dir, subs[k]) < 0) continue;
+        WIN32_FIND_DATAW fd;
+        HANDLE h = FindFirstFileW(pat, &fd);
+        if (h == INVALID_HANDLE_VALUE) continue;
+        do {
+            if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) &&
+                g_song_count < MAX_SONGS) {
+                if (swprintf(g_songs[g_song_count], MAX_PATH, L"%ls\\%ls",
+                             dir, fd.cFileName) > 0)
+                    g_song_count++;
+            }
+        } while (FindNextFileW(h, &fd));
+        FindClose(h);
+    }
+}
+
+static DWORD mci(const wchar_t *cmd) {
+    return mciSendStringW(cmd, NULL, 0, NULL);
+}
+
+static void music_play(int i) {
+    wchar_t cmd[MAX_PATH + 128], st[64];
+    mci(L"close rrse");
+    g_music_open = 0;
+    g_track = -1;
+    if (i < 0 || i >= g_song_count) return;
+    if (swprintf(cmd, MAX_PATH + 128, L"open \"%ls\" type mpegvideo alias rrse",
+                 g_songs[i]) < 0) return;
+    if (mci(cmd) != 0) {
+        if (swprintf(cmd, MAX_PATH + 128, L"open \"%ls\" alias rrse", g_songs[i]) < 0)
+            return;
+        if (mci(cmd) != 0) return;
+    }
+    g_music_open = 1;
+    g_track = i;
+    mci(L"setaudio rrse volume to 550");
+    if (g_muted) {
+        mci(L"play rrse");
+        mci(L"pause rrse");
+    } else {
+        mci(L"play rrse");
+    }
+    (void)st;
+}
+
+static void music_next(void) {
+    if (g_song_count <= 1) {
+        if (g_song_count == 1) music_play(0);
+        return;
+    }
+    int i = g_track;
+    while (i == g_track) i = rand() % g_song_count;   /* shuffle */
+    music_play(i);
+}
+
+static void music_toggle_mute(void) {
+    g_muted = !g_muted;
+    if (!g_music_open) return;
+    if (g_muted) mci(L"pause rrse");
+    else         mci(L"resume rrse");
+}
+
+/* the two buttons, top right of the banner */
+static void music_buttons(int w, RECT *mute, RECT *next) {
+    int pad = S(24), size = S(34);
+    next->right = w - pad;
+    next->left = next->right - size;
+    next->top = S(14);
+    next->bottom = next->top + size;
+    mute->right = next->left - S(8);
+    mute->left = mute->right - size;
+    mute->top = next->top;
+    mute->bottom = next->bottom;
+}
+
+static void draw_speaker(HDC dc, RECT r, int muted) {
+    int cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2;
+    POINT body[4] = { {cx - 6, cy - 3}, {cx - 2, cy - 3}, {cx + 2, cy - 7}, {cx + 2, cy + 7} };
+    POINT body2[3] = { {cx - 2, cy - 3}, {cx + 2, cy - 7}, {cx + 2, cy + 7} };
+    HPEN pen = CreatePen(PS_SOLID, S(2), muted ? RGB(0x8C, 0x93, 0x9F) : RGB(255, 255, 255));
+    HGDIOBJ op = SelectObject(dc, pen);
+    HGDIOBJ ob = SelectObject(dc, GetStockObject(NULL_BRUSH));
+    Rectangle(dc, cx - 6, cy - 3, cx - 2, cy + 3);
+    Polygon(dc, body2, 3);
+    (void)body;
+    if (muted) {
+        MoveToEx(dc, cx + 5, cy - 5, NULL);
+        LineTo(dc, cx + 11, cy + 5);
+        MoveToEx(dc, cx + 11, cy - 5, NULL);
+        LineTo(dc, cx + 5, cy + 5);
+    } else {
+        Arc(dc, cx + 2, cy - 6, cx + 10, cy + 6, cx + 4, cy + 4, cx + 4, cy - 4);
+    }
+    SelectObject(dc, ob);
+    SelectObject(dc, op);
+    DeleteObject(pen);
+}
+
+static void draw_next_icon(HDC dc, RECT r) {
+    int cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2;
+    HPEN pen = CreatePen(PS_SOLID, S(2), RGB(255, 255, 255));
+    HGDIOBJ op = SelectObject(dc, pen);
+    HGDIOBJ ob = SelectObject(dc, GetStockObject(NULL_BRUSH));
+    POINT a[3] = { {cx - 7, cy - 5}, {cx - 1, cy}, {cx - 7, cy + 5} };
+    POINT b[3] = { {cx + 1, cy - 5}, {cx + 7, cy}, {cx + 1, cy + 5} };
+    Polygon(dc, a, 3);
+    Polygon(dc, b, 3);
+    SelectObject(dc, ob);
+    SelectObject(dc, op);
+    DeleteObject(pen);
+}
+
+static void draw_music_button(HDC dc, RECT r, int which) {
+    HBRUSH br = CreateSolidBrush(RGB(0x16, 0x1A, 0x22));
+    HPEN pen = CreatePen(PS_SOLID, 1, RGB(0x3A, 0x40, 0x4C));
+    HGDIOBJ ob = SelectObject(dc, br), op = SelectObject(dc, pen);
+    RoundRect(dc, r.left, r.top, r.right, r.bottom, S(8), S(8));
+    SelectObject(dc, ob);
+    SelectObject(dc, op);
+    DeleteObject(br);
+    DeleteObject(pen);
+    if (which == 0) draw_speaker(dc, r, g_muted);
+    else            draw_next_icon(dc, r);
+}
+
 /* the five race boxes, in client coordinates - one source for paint and click */
 static void races_boxes(int w, RECT *boxes) {
     int pad = S(24), banner = S(BANNER_H_DESIGN);
@@ -671,6 +819,8 @@ static void layout(void) {
     int inner = w - pad * 2 - S(36);
 
     MoveWindow(g_open, w - pad - S(172), banner - S(34) - S(40), S(172), S(40), TRUE);
+    MoveWindow(g_new, w - pad - S(172) - S(12) - S(124), banner - S(34) - S(40),
+               S(124), S(40), TRUE);
 
     int x = pad + S(18), y = cardTop + S(38);
     int chW = S(190);
@@ -741,13 +891,32 @@ static void paint(HDC dc0, const RECT *update) {
 
     /* the file the button loaded, tucked under the button itself */
     int btnY = banner - S(34) - S(40);
+    if (g_song_count > 0) {
+        RECT bm, bn;
+        music_buttons(w, &bm, &bn);
+        draw_music_button(dc, bm, 0);
+        draw_music_button(dc, bn, 1);
+        if (g_track >= 0) {
+            const wchar_t *base = wcsrchr(g_songs[g_track], L'\\');
+            base = base ? base + 1 : g_songs[g_track];
+            wchar_t label[128];
+            swprintf(label, 128, L"%ls", base);
+            wchar_t *dot = wcsrchr(label, L'.');
+            if (dot && dot != label) *dot = 0;
+            RECT nr = {w - pad - S(320), bm.bottom + S(4), w - pad, bm.bottom + S(20)};
+            draw_text_shadow(dc, g_muted ? L"muted" : label, nr, g_fontSmall,
+                             RGB(0xE4, 0xE8, 0xEF),
+                             DT_RIGHT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+        }
+    }
+
     RECT sr = {w - pad - S(430), btnY + S(44), w - pad, btnY + S(62)};
-    draw_text_shadow(dc, g_loaded ? g_path : L"No save loaded",
+    draw_text_shadow(dc, g_loaded ? g_path : L"New save - not written yet",
                      sr, g_fontSub, RGB(0xE4, 0xE8, 0xEF),
                      DT_RIGHT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_PATH_ELLIPSIS);
 
     int cardTop = banner + S(18);
-    RECT card = {pad, cardTop, w - pad, cardTop + S(128)};
+    RECT card = {pad, cardTop, w - pad, cardTop + S(152)};
     round_card(dc, card, C_CARD, C_BORDER);
 
     SelectObject(dc, g_fontSmall);
@@ -801,7 +970,7 @@ static void paint(HDC dc0, const RECT *update) {
     DeleteObject(dotBr);
 
     /* races done in the current level: bit i of 0x0B is race i+1 */
-    if (g_loaded) {
+    if (1) {
         RECT boxes[5];
         races_boxes(w, boxes);
         SetTextColor(dc, C_MUTED);
@@ -893,8 +1062,78 @@ static void boosted_path(const wchar_t *src, wchar_t *out, size_t cap) {
     swprintf(out, cap, L"%.*ls%ls boosted.RRS", (int)dirLen, src, stem);
 }
 
+/* builds a fresh career from the embedded template plus whatever the form
+ * says, then asks where to write it */
+static void do_new_save(void) {
+    if (!g_have_template) {
+        MessageBoxW(g_main, L"No template in this build.", APP_TITLE,
+                    MB_ICONERROR | MB_OK);
+        return;
+    }
+
+    memcpy(g_work, g_template, SAVE_SIZE);
+    memcpy(g_orig, g_template, SAVE_SIZE);
+    rebuild_work();
+
+    wchar_t name[64] = L"";
+    GetWindowTextW(g_name, name, 64);
+    if (!name[0]) {
+        wcscpy(name, L"Player");
+        SetWindowTextW(g_name, name);
+        rebuild_work();
+    }
+    rrs_write32(g_work, OFF_CKSUM, rrs_checksum(g_work));
+
+    /* default file name: the player name, sanitised */
+    wchar_t suggest[MAX_PATH];
+    int j = 0;
+    for (int i = 0; name[i] && j < MAX_PATH - 8; i++) {
+        wchar_t c = name[i];
+        if (c == L'\\' || c == L'/' || c == L':' || c == L'*' ||
+            c == L'?' || c == L'"' || c == L'<' || c == L'>' || c == L'|')
+            c = L'_';
+        suggest[j++] = c;
+    }
+    suggest[j] = 0;
+    wcscat(suggest, L".RRS");
+
+    wchar_t file[MAX_PATH];
+    wcscpy(file, suggest);
+    OPENFILENAMEW ofn = {0};
+    ofn.lStructSize = sizeof(ofn);
+    ofn.hwndOwner = g_main;
+    ofn.lpstrFilter = L"Road Rash save (*.rrs)\0*.rrs\0";
+    ofn.lpstrFile = file;
+    ofn.nMaxFile = MAX_PATH;
+    ofn.lpstrDefExt = L"RRS";
+    ofn.Flags = OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST | OFN_HIDEREADONLY;
+    ofn.lpstrTitle = L"Save the new game save";
+    if (!GetSaveFileNameW(&ofn)) return;
+
+    if (!write_file(file, g_work)) {
+        wchar_t msg[360];
+        swprintf(msg, 360, L"Could not write the file (%lu).", GetLastError());
+        MessageBoxW(g_main, msg, APP_TITLE, MB_ICONERROR | MB_OK);
+        return;
+    }
+
+    wcscpy(g_path, file);
+    memcpy(g_orig, g_work, SAVE_SIZE);
+    g_loaded = 1;
+    EnableWindow(g_save, TRUE);
+    EnableWindow(g_revert, TRUE);
+    InvalidateRect(g_main, NULL, FALSE);
+
+    wchar_t msg[560];
+    swprintf(msg, 560, L"New game save written.\n\n%ls\n\n"
+                       L"Level %d, %d races done, checksum 0x%08lX.",
+             file, (int)g_work[OFF_LEVEL] + 1, (int)g_work[OFF_RACES],
+             (unsigned long)rrs_read32(g_work, OFF_CKSUM));
+    MessageBoxW(g_main, msg, APP_TITLE, MB_ICONINFORMATION | MB_OK);
+}
+
 static void do_save(void) {
-    if (!g_loaded) return;
+    if (!g_loaded) { do_new_save(); return; }
     rebuild_work();
     rrs_write32(g_work, OFF_CKSUM, rrs_checksum(g_work));
 
@@ -960,6 +1199,7 @@ static void on_command(WPARAM wp) {
     int id = LOWORD(wp), code = HIWORD(wp);
     switch (id) {
     case ID_OPEN:   if (code == BN_CLICKED) do_open(); break;
+    case ID_NEW:    if (code == BN_CLICKED) do_new_save(); break;
     case ID_SAVE:   if (code == BN_CLICKED) do_save(); break;
     case ID_REVERT:
         if (code == BN_CLICKED && g_loaded) {
@@ -1021,7 +1261,29 @@ static LRESULT CALLBACK wnd_proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         png_res_load(GetModuleHandleW(NULL), L"BANNER", &g_banner, &g_bannerW, &g_bannerH);
         png_res_load(GetModuleHandleW(NULL), L"LOGO", &g_logo, &g_logoW, &g_logoH);
 
+        {
+            HRSRC tr = FindResourceW(GetModuleHandleW(NULL), L"TEMPLATE", RT_RCDATA);
+            if (tr) {
+                HGLOBAL th = LoadResource(GetModuleHandleW(NULL), tr);
+                const void *tp = th ? LockResource(th) : NULL;
+                DWORD tsz = SizeofResource(GetModuleHandleW(NULL), tr);
+                if (tp && tsz == SAVE_SIZE) {
+                    memcpy(g_template, tp, SAVE_SIZE);
+                    g_have_template = 1;
+                    memcpy(g_work, g_template, SAVE_SIZE);
+                    memcpy(g_orig, g_template, SAVE_SIZE);
+                }
+            }
+        }
+
+        music_scan();
+        if (g_song_count > 0) {
+            music_play(rand() % g_song_count);
+            SetTimer(h, SONG_TIMER, 1000, NULL);
+        }
+
         g_open   = make_button(h, ID_OPEN, L"Open Game Save");
+        g_new    = make_button(h, ID_NEW, L"New Save");
         g_save   = make_button(h, ID_SAVE, L"Save");
         g_revert = make_button(h, ID_REVERT, L"Revert");
         g_max    = make_button(h, ID_MAXCASH, L"Max");
@@ -1059,6 +1321,7 @@ static LRESULT CALLBACK wnd_proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         SendMessageW(g_level, WM_SETFONT, (WPARAM)g_font, TRUE);
         SendMessageW(g_bike, WM_SETFONT, (WPARAM)g_font, TRUE);
         SendMessageW(g_open, WM_SETFONT, (WPARAM)g_fontBold, TRUE);
+        SendMessageW(g_new, WM_SETFONT, (WPARAM)g_fontBold, TRUE);
         SendMessageW(g_save, WM_SETFONT, (WPARAM)g_fontBold, TRUE);
         SendMessageW(g_revert, WM_SETFONT, (WPARAM)g_fontBold, TRUE);
         SendMessageW(g_max, WM_SETFONT, (WPARAM)g_fontSmall, TRUE);
@@ -1070,10 +1333,12 @@ static LRESULT CALLBACK wnd_proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         SendMessageW(g_name, EM_SETLIMITTEXT, 19, 0);
 
         SetWindowSubclass(g_open, btn_proc, 1, (DWORD_PTR)&g_hoverOpen);
+        SetWindowSubclass(g_new, btn_proc, 4, (DWORD_PTR)&g_hoverRevert);
         SetWindowSubclass(g_save, btn_proc, 2, (DWORD_PTR)&g_hoverSave);
         SetWindowSubclass(g_revert, btn_proc, 3, (DWORD_PTR)&g_hoverRevert);
 
-        EnableWindow(g_save, FALSE);
+        if (g_have_template) fill_form_from_work();
+        EnableWindow(g_save, TRUE);      /* Save builds a new file if none is open */
         EnableWindow(g_revert, FALSE);
         DragAcceptFiles(h, TRUE);
         layout();
@@ -1085,7 +1350,7 @@ static LRESULT CALLBACK wnd_proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
     case WM_GETMINMAXINFO: {
         MINMAXINFO *mm = (MINMAXINFO *)lp;
         mm->ptMinTrackSize.x = S(780);
-        mm->ptMinTrackSize.y = S(484);
+        mm->ptMinTrackSize.y = S(524);
         return 0;
     }
     case WM_ERASEBKGND:
@@ -1107,7 +1372,23 @@ static LRESULT CALLBACK wnd_proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         break;
     }
     case WM_LBUTTONDOWN: {
-        if (g_loaded) {
+        if (g_song_count > 0) {
+            POINT mpt = {(short)LOWORD(lp), (short)HIWORD(lp)};
+            RECT rc0, bm, bn;
+            GetClientRect(h, &rc0);
+            music_buttons(rc0.right, &bm, &bn);
+            if (PtInRect(&bn, mpt)) {
+                music_next();
+                InvalidateRect(h, NULL, FALSE);
+                return 0;
+            }
+            if (PtInRect(&bm, mpt)) {
+                music_toggle_mute();
+                InvalidateRect(h, NULL, FALSE);
+                return 0;
+            }
+        }
+        {
             POINT pt = {(short)LOWORD(lp), (short)HIWORD(lp)};
             RECT boxes[5], rc;
             GetClientRect(h, &rc);
@@ -1119,6 +1400,17 @@ static LRESULT CALLBACK wnd_proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
                     InvalidateRect(h, NULL, FALSE);
                     return 0;
                 }
+            }
+        }
+        break;
+    }
+    case WM_TIMER: {
+        if (wp == SONG_TIMER && g_music_open) {
+            wchar_t mode[32] = {0};
+            mciSendStringW(L"status rrse mode", mode, 32, NULL);
+            if (_wcsicmp(mode, L"stopped") == 0) {
+                music_next();
+                InvalidateRect(h, NULL, FALSE);
             }
         }
         break;
@@ -1212,7 +1504,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
     RegisterClassExW(&wc);
 
     g_dpi = dpi_of(NULL);
-    int w = MulDiv(880, g_dpi, 96), h = MulDiv(492, g_dpi, 96);
+    int w = MulDiv(880, g_dpi, 96), h = MulDiv(532, g_dpi, 96);
     int scrW = GetSystemMetrics(SM_CXSCREEN), scrH = GetSystemMetrics(SM_CYSCREEN);
     g_main = CreateWindowExW(0, L"RRSE_WINDOW", APP_TITLE, WS_OVERLAPPEDWINDOW,
                              (scrW - w) / 2, (scrH - h) / 2, w, h,
