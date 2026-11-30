@@ -34,6 +34,8 @@
 #define OFF_CKSUM      0x00
 #define OFF_MAGIC      0x04
 #define OFF_CHAR       0x09
+#define OFF_LEVEL      0x0A
+#define OFF_RACES      0x0B
 #define OFF_BIKE       0x0C
 #define OFF_CASH       0x10
 #define OFF_NAME       0x14
@@ -58,6 +60,7 @@
 #define ID_BACKUP  1007
 #define ID_MAXCASH 1008
 #define ID_CHAR    1009
+#define ID_LEVEL   1010
 
 /* item data for a class header row inside the bike list */
 #define BIKE_SEP   (-1)
@@ -102,6 +105,17 @@ static const struct { int at; const char *label; } kBikeSeps[] = {
 /* Character ids, from the game's own 8-entry table at 0x657040. The save byte
  * 0x09 is the table index + 1: eight fresh careers handed over (Axle ..
  * Teflon Mike) read 01..08 in exactly this order. */
+/* Level: save byte 0x0A, zero based. Eight fresh careers read 0 (level 1),
+ * the career Pedro calls "level 3" reads 2, and it does not move when you
+ * race - it only moves when you are promoted. */
+static const BikeName kLevels[] = {
+    {0, "Level 1"},
+    {1, "Level 2"},
+    {2, "Level 3"},
+    {3, "Level 4"},
+    {4, "Level 5"},
+};
+
 static const BikeName kChars[] = {
     {1, "Axle"},
     {2, "Bose Jefferson"},
@@ -114,7 +128,7 @@ static const BikeName kChars[] = {
 };
 
 static HWND   g_main, g_open, g_save, g_revert, g_name, g_cash, g_bike, g_char,
-              g_backup, g_max;
+              g_level, g_backup, g_max;
 static HFONT  g_font, g_fontBold, g_fontSmall, g_fontTitle, g_fontSub;
 static HBRUSH g_brEdit, g_brBg;
 static HICON  g_icon;
@@ -324,6 +338,12 @@ static void rebuild_work(void) {
     GetWindowTextW(g_name, buf, 128);
     name_to_bytes(buf, g_work);
 
+    int lsel = (int)SendMessageW(g_level, CB_GETCURSEL, 0, 0);
+    if (lsel >= 0) {
+        LRESULT id = SendMessageW(g_level, CB_GETITEMDATA, lsel, 0);
+        if (id >= 0 && id <= 4) g_work[OFF_LEVEL] = (uint8_t)id;
+    }
+
     int csel = (int)SendMessageW(g_char, CB_GETCURSEL, 0, 0);
     if (csel >= 0) {
         LRESULT id = SendMessageW(g_char, CB_GETITEMDATA, csel, 0);
@@ -380,6 +400,21 @@ static void fill_form_from_work(void) {
     SetWindowTextW(g_name, name);
     swprintf(cash, 32, L"%lu", (unsigned long)rrs_read32(g_work, OFF_CASH));
     SetWindowTextW(g_cash, cash);
+
+    SendMessageW(g_level, CB_RESETCONTENT, 0, 0);
+    int lv = g_work[OFF_LEVEL];
+    int lv_have = 0;
+    for (size_t i = 0; i < sizeof(kLevels) / sizeof(kLevels[0]); i++) {
+        wchar_t text[32];
+        MultiByteToWideChar(CP_ACP, 0, kLevels[i].name, -1, text, 32);
+        int idx = (int)SendMessageW(g_level, CB_ADDSTRING, 0, (LPARAM)text);
+        SendMessageW(g_level, CB_SETITEMDATA, idx, (LPARAM)kLevels[i].id);
+        if (kLevels[i].id == lv) lv_have = 1;
+    }
+    for (int i = 0; i < (int)SendMessageW(g_level, CB_GETCOUNT, 0, 0); i++) {
+        if ((int)SendMessageW(g_level, CB_GETITEMDATA, i, 0) == (lv_have ? lv : 0))
+            SendMessageW(g_level, CB_SETCURSEL, i, 0);
+    }
 
     SendMessageW(g_char, CB_RESETCONTENT, 0, 0);
     int ch = g_work[OFF_CHAR];
@@ -611,15 +646,18 @@ static void layout(void) {
 
     int x = pad + S(18), y = cardTop + S(38);
     int chW = S(190);
+    int lvW = S(110);
     int cashW = S(150);
     int maxW = S(44);
-    int nameW = inner - chW - cashW - maxW - S(48);
+    int nameW = inner - chW - lvW - cashW - maxW - S(48);
     if (nameW < S(150)) nameW = S(150);
     int bikeW = S(340);
     int y2 = cardTop + S(96);
 
     MoveWindow(g_char, x, y, chW, S(200), TRUE);
-    int nx = x + chW + S(12);
+    int lx = x + chW + S(12);
+    MoveWindow(g_level, lx, y, lvW, S(180), TRUE);
+    int nx = lx + lvW + S(12);
     MoveWindow(g_name, nx, y, nameW, S(24), TRUE);
     int cx = nx + nameW + S(12);
     MoveWindow(g_cash, cx, y, cashW, S(24), TRUE);
@@ -689,15 +727,19 @@ static void paint(HDC dc0, const RECT *update) {
     int x = pad + S(18), y = cardTop + S(38);
     int inner = w - pad * 2 - S(36);
     int chW = S(190);
+    int lvW = S(110);
     int cashW = S(150);
     int maxW = S(44);
-    int nameW = inner - chW - cashW - maxW - S(48);
+    int nameW = inner - chW - lvW - cashW - maxW - S(48);
     if (nameW < S(150)) nameW = S(150);
     int y2 = cardTop + S(96);
 
     RECT l0 = {x, y - S(19), x + chW, y - S(3)};
     DrawTextW(dc, L"Character", -1, &l0, DT_LEFT | DT_SINGLELINE);
-    int nx = x + chW + S(12);
+    int lx = x + chW + S(12);
+    RECT lv_lab = {lx, y - S(19), lx + lvW, y - S(3)};
+    DrawTextW(dc, L"Level", -1, &lv_lab, DT_LEFT | DT_SINGLELINE);
+    int nx = lx + lvW + S(12);
     RECT l1 = {nx, y - S(19), nx + nameW, y - S(3)};
     DrawTextW(dc, L"Player name", -1, &l1, DT_LEFT | DT_SINGLELINE);
     int cx = nx + nameW + S(12);
@@ -729,6 +771,33 @@ static void paint(HDC dc0, const RECT *update) {
     SelectObject(dc, od);
     SelectObject(dc, odp);
     DeleteObject(dotBr);
+
+    /* races done in the current level: bit i of 0x0B is race i+1 */
+    if (g_loaded) {
+        int rx = x + S(340) + S(28);
+        int ry = y2 + S(6);
+        SetTextColor(dc, C_MUTED);
+        SelectObject(dc, g_fontSmall);
+        RECT rl = {rx, ry - S(22), rx + S(160), ry - S(4)};
+        DrawTextW(dc, L"Races done this level", -1, &rl, DT_LEFT | DT_SINGLELINE);
+        for (int i = 0; i < 5; i++) {
+            int bx0 = rx + i * S(22);
+            RECT b = {bx0, ry, bx0 + S(14), ry + S(14)};
+            int done = (g_work[OFF_RACES] >> i) & 1;
+            HBRUSH br = CreateSolidBrush(done ? C_ACCENT : RGB(255, 255, 255));
+            HPEN pn = CreatePen(PS_SOLID, 1, done ? C_ACCENT : RGB(0xC4, 0xCA, 0xD4));
+            HGDIOBJ ob2 = SelectObject(dc, br), op2 = SelectObject(dc, pn);
+            RoundRect(dc, b.left, b.top, b.right, b.bottom, S(4), S(4));
+            SelectObject(dc, ob2);
+            SelectObject(dc, op2);
+            DeleteObject(br);
+            DeleteObject(pn);
+            wchar_t num[8];
+            swprintf(num, 8, L"%d", i + 1);
+            SetTextColor(dc, done ? RGB(255, 255, 255) : C_MUTED);
+            DrawTextW(dc, num, -1, &b, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        }
+    }
 
     SetTextColor(dc, sc);
     RECT st = {pad + S(18), dotY - S(13), w - pad - S(560), dotY + S(12)};
@@ -901,6 +970,7 @@ static void on_command(WPARAM wp) {
             if (g_loaded) InvalidateRect(g_main, NULL, FALSE);
         }
         break;
+    case ID_LEVEL:
     case ID_CHAR:
         if (code == CBN_SELCHANGE && !g_busy && g_loaded)
             InvalidateRect(g_main, NULL, FALSE);
@@ -936,6 +1006,12 @@ static LRESULT CALLBACK wnd_proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
                                    0, 0, 10, 10, h, (HMENU)ID_BACKUP,
                                    GetModuleHandleW(NULL), NULL);
 
+        g_level = CreateWindowExW(0, L"COMBOBOX", L"",
+                                 WS_CHILD | WS_VISIBLE | WS_TABSTOP |
+                                     CBS_DROPDOWNLIST | WS_VSCROLL,
+                                 0, 0, 10, 160, h, (HMENU)ID_LEVEL,
+                                 GetModuleHandleW(NULL), NULL);
+
         g_char = CreateWindowExW(0, L"COMBOBOX", L"",
                                  WS_CHILD | WS_VISIBLE | WS_TABSTOP |
                                      CBS_DROPDOWNLIST | WS_VSCROLL,
@@ -952,6 +1028,7 @@ static LRESULT CALLBACK wnd_proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         SendMessageW(g_name, WM_SETFONT, (WPARAM)g_font, TRUE);
         SendMessageW(g_cash, WM_SETFONT, (WPARAM)g_font, TRUE);
         SendMessageW(g_char, WM_SETFONT, (WPARAM)g_font, TRUE);
+        SendMessageW(g_level, WM_SETFONT, (WPARAM)g_font, TRUE);
         SendMessageW(g_bike, WM_SETFONT, (WPARAM)g_font, TRUE);
         SendMessageW(g_open, WM_SETFONT, (WPARAM)g_fontBold, TRUE);
         SendMessageW(g_save, WM_SETFONT, (WPARAM)g_fontBold, TRUE);

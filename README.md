@@ -94,7 +94,13 @@ table (`0x657040`): 1 Axle, 2 Bose Jefferson, 3 Cydney Bass, 4 Milwaukee Jon,
 fresh careers the game wrote, all with valid checksums
 (`python3 tests/verify_characters.py`).
 
-Level, races won and the track records are **not** mapped yet — see
+**Level is save byte `0x0A`, zero based** (0 = level 1, 4 = level 5): eight
+fresh careers read 0, the level-3 career reads 2, and racing never moves it.
+**`0x0B` is a bitmask of races completed in the current level** (bit i = race
+i+1) - proven by a save taken right after winning Napa Valley, which sits at
+position 4 in the game's own level-1 track table. `0x0D` is the race slot.
+
+Race *records* (times and per-track data in `0x30`-`0x9F`) are **not** mapped yet — see
 `docs/MAPPING.md` for what is proven, what is suspected, and the captures that
 would settle it (`python tools/savelab.py -r folder`).
 
@@ -171,7 +177,7 @@ by loading a real file and saving it untouched - the result has to be
 byte-identical.
 
 `dist/RoadRashSaveEditor.exe` — 316 KB, PE32+ x86-64, sha256
-`de26d1f65020ad25ff1ad1eebef7b43d808f0250136161e3c5d6b2182ff994f9`.
+`b284a10c6e5b9445b2dde4f5341d97bad144914a0fce7f459a5d8d1f50decefd`.
 Screenshots in `docs/`.
 
 ## Building the Windows .exe

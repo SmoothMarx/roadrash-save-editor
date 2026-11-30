@@ -147,3 +147,34 @@ So neither `0x0B` nor `0x0D` is a win counter. The level is `0x0A` (2 in a
 level-3 career, 0 in a fresh one = zero-based level index) with `0x0B` as the
 per-level companion - still waiting on one save from a career started at
 another level to say which is which.
+
+## Level and race progress - solved
+
+Two saves from the same career (Cydney Bass, level 1) one race apart -
+`fixtures/characters/Cydney Bass.RRS` and `fixtures/cydney-race4-won.RRS`,
+the second taken right after winning Napa Valley - differ in only five
+meaningful bytes:
+
+| offset | before | after | field |
+|---|---|---|---|
+| `0x0A` | 0 | 0 | level, unchanged (still level 1) |
+| `0x0B` | `0b0000` | `0b1000` | races completed this level, **bit i = race i+1** |
+| `0x0C` | 2 | 7 | bike (edited in the tool before the race) |
+| `0x0D` | 1 | 4 | race slot - the race just run |
+| `0x10` | 1,000 | 2,000 | cash, +1,000 prize |
+
+**Everything lines up with the game's own track table** at `0x656f40`, which
+lists level 1's five races in order: 1 The City, 2 Sierra Nevada, 3 The
+Peninsula, **4 Napa Valley**, 5 Pacific Highway. Bit 3 set, slot 4 - Napa is
+race four. Three independent sources agree.
+
+So:
+
+- **Level = `0x0A`, zero based** (0 = level 1 ... 4 = level 5). Eight fresh
+  careers read 0; the career Pedro calls level 3 reads 2; racing never moves it,
+  only promotion does.
+- **`0x0B` = bitmask of races completed in the current level.**
+- **`0x0D` = race slot 1..5** (written at race start, zeroed at race exit).
+
+Not yet proven: whether a bit means "finished the race" or "won the race" - a
+2nd or 3rd place finish would settle that.
