@@ -146,6 +146,7 @@ static int     g_race_bits = 0;
 #define MAX_SONGS 32
 #define SONG_TIMER 1
 static wchar_t g_songs[MAX_SONGS][MAX_PATH];
+static wchar_t g_song_label[MAX_SONGS][64];
 static int     g_song_count = 0;
 static int     g_track = -1;
 static int     g_music_open = 0;
@@ -659,6 +660,44 @@ static void draw_button(const DRAWITEMSTRUCT *di) {
 }
 
 /* --------------------------------------------------------------- music */
+/* pulls the tracks baked into the exe out to %TEMP% once, because MCI can
+ * only open a file, never a resource */
+static void music_extract(void) {
+    wchar_t dir[MAX_PATH * 2];
+    if (!GetTempPathW(MAX_PATH, dir)) return;
+    wcscat(dir, L"D0n8-RoadRash-Editor");
+    CreateDirectoryW(dir, NULL);
+
+    for (int i = 1; i <= 4 && g_song_count < MAX_SONGS; i++) {
+        wchar_t name[16], path[MAX_PATH * 2];
+        swprintf(name, 16, L"MUSIC%d", i);
+        HRSRC res = FindResourceW(GetModuleHandleW(NULL), name, RT_RCDATA);
+        if (!res) continue;
+        DWORD sz = SizeofResource(GetModuleHandleW(NULL), res);
+        HGLOBAL hg = LoadResource(GetModuleHandleW(NULL), res);
+        const void *blob = hg ? LockResource(hg) : NULL;
+        if (!blob || !sz) continue;
+
+        if (swprintf(path, MAX_PATH * 2, L"%ls\\track%d.mp3", dir, i) < 0) continue;
+
+        WIN32_FILE_ATTRIBUTE_DATA fad;
+        int have = GetFileAttributesExW(path, GetFileExInfoStandard, &fad) &&
+                   fad.nFileSizeHigh == 0 && fad.nFileSizeLow == sz;
+        if (!have) {
+            HANDLE f = CreateFileW(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS,
+                                   FILE_ATTRIBUTE_NORMAL, NULL);
+            if (f == INVALID_HANDLE_VALUE) continue;
+            DWORD wrote = 0;
+            WriteFile(f, blob, sz, &wrote, NULL);
+            CloseHandle(f);
+            if (wrote != sz) continue;
+        }
+        wcscpy(g_songs[g_song_count], path);
+        swprintf(g_song_label[g_song_count], 64, L"Track %d", i);
+        g_song_count++;
+    }
+}
+
 static void music_scan(void) {
     wchar_t dir[MAX_PATH], pat[MAX_PATH];
     const wchar_t *subs[] = { L"\\songs\\*.mp3", L"\\music\\*.mp3" };
@@ -676,12 +715,17 @@ static void music_scan(void) {
             if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) &&
                 g_song_count < MAX_SONGS) {
                 if (swprintf(g_songs[g_song_count], MAX_PATH, L"%ls\\%ls",
-                             dir, fd.cFileName) > 0)
+                             dir, fd.cFileName) > 0) {
+                    wcsncpy(g_song_label[g_song_count], fd.cFileName, 63);
+                    wchar_t *dot = wcsrchr(g_song_label[g_song_count], L'.');
+                    if (dot && dot != g_song_label[g_song_count]) *dot = 0;
                     g_song_count++;
+                }
             }
         } while (FindNextFileW(h, &fd));
         FindClose(h);
     }
+    if (g_song_count == 0) music_extract();
 }
 
 static DWORD mci(const wchar_t *cmd) {
@@ -897,14 +941,8 @@ static void paint(HDC dc0, const RECT *update) {
         draw_music_button(dc, bm, 0);
         draw_music_button(dc, bn, 1);
         if (g_track >= 0) {
-            const wchar_t *base = wcsrchr(g_songs[g_track], L'\\');
-            base = base ? base + 1 : g_songs[g_track];
-            wchar_t label[128];
-            swprintf(label, 128, L"%ls", base);
-            wchar_t *dot = wcsrchr(label, L'.');
-            if (dot && dot != label) *dot = 0;
             RECT nr = {w - pad - S(320), bm.bottom + S(4), w - pad, bm.bottom + S(20)};
-            draw_text_shadow(dc, g_muted ? L"muted" : label, nr, g_fontSmall,
+            draw_text_shadow(dc, g_muted ? L"muted" : g_song_label[g_track], nr, g_fontSmall,
                              RGB(0xE4, 0xE8, 0xEF),
                              DT_RIGHT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
         }

@@ -71,6 +71,7 @@ NEW GAME SAVE
   Save with nothing open does the same thing.
 
 SOUNDTRACK
-  Put MP3s in a "songs" folder next to the exe (a "music" folder works too)
-  and the app plays them shuffled on start. The two buttons at the top right
-  of the banner are mute/unmute and next track. No songs, no buttons.
+  Four tracks are built into the exe - it plays them shuffled on start, no
+  extra files needed. The two buttons at the top right of the banner are
+  mute/unmute and next track. If you put MP3s in a "songs" folder next to the
+  exe they take over the playlist, so you can swap the soundtrack yourself.

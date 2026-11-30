@@ -6,3 +6,8 @@ win32/RoadRashSaveEditor.exe
 # commercial music: shipped in the local zip, never committed
 dist/songs/
 dist/*-with-songs.zip
+# the soundtrack: 27 MB of licensed audio, local build only
+win32/music/
+win32/music.rc
+dist/*.exe
+dist/*.zip

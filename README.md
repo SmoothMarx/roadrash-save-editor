@@ -183,7 +183,7 @@ by loading a real file and saving it untouched - the result has to be
 byte-identical.
 
 `dist/RoadRashSaveEditor.exe` — 316 KB, PE32+ x86-64, sha256
-`05db4abc7e27e69eb0487d395aceffaa78be6420c9ef670e010a47fadb95de7f`.
+`c208babf18c9626200e7942046e079768dc5ba74198a572a5fb24b6d82c3bcf3`.
 Screenshots in `docs/`.
 
 ## Building the Windows .exe
@@ -219,6 +219,8 @@ comes from an embedded base template - a real fresh career the game itself
 wrote - so the file is always a complete, checksum-valid 160-byte save. With
 nothing open, `Save` does the same thing and asks where to put the file.
 
-**Soundtrack**: any `.mp3` in a `songs\` (or `music\`) folder next to the exe
-is played shuffled at start, with mute and next-track buttons at the top right
-of the banner. No songs, no buttons - the app ships silent.
+**Soundtrack**: four tracks are compiled into the exe and played shuffled on
+start, with mute and next-track buttons at the top right of the banner. MCI can
+only open a file, so the tracks are unpacked to `%TEMP%\D0n8-RoadRash-Editor\`
+on first run (once; rewritten only when the size changes). Drop your own MP3s in
+a `songs\` folder next to the exe and they replace the built-in playlist.

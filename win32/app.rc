@@ -4,13 +4,14 @@
 BANNER RCDATA "banner.jpg"
 LOGO RCDATA "logo.png"
 TEMPLATE RCDATA "template.rrs"
+#include "music.rc"
 APPICON ICON "roadrash.ico"
 
 1 RT_MANIFEST "app.manifest"
 
 1 VERSIONINFO
-FILEVERSION 2,2,0,0
-PRODUCTVERSION 2,2,0,0
+FILEVERSION 2,3,0,0
+PRODUCTVERSION 2,3,0,0
 FILEOS VOS_NT_WINDOWS32
 FILETYPE VFT_APP
 BEGIN
@@ -20,11 +21,11 @@ BEGIN
     BEGIN
       VALUE "CompanyName", "D0n8 Software"
       VALUE "FileDescription", "Road Rash Game Save Editor"
-      VALUE "FileVersion", "2.2.0.0"
+      VALUE "FileVersion", "2.3.0.0"
       VALUE "InternalName", "RoadRashSaveEditor"
       VALUE "OriginalFilename", "RoadRashSaveEditor.exe"
       VALUE "ProductName", "Road Rash Game Save Editor"
-      VALUE "ProductVersion", "2.2.0.0"
+      VALUE "ProductVersion", "2.3.0.0"
       VALUE "LegalCopyright", "Personal utility. Road Rash is a trademark of Electronic Arts."
     END
   END

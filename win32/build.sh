@@ -6,6 +6,16 @@ cd "$(dirname "$0")"
 CC=${CC:-x86_64-w64-mingw32-gcc}
 RC=${RC:-x86_64-w64-mingw32-windres}
 
+# embed whatever tracks are in music/ (the app is silent if there are none)
+: > music.rc
+i=1
+for f in music/track*.mp3; do
+  [ -f "$f" ] || continue
+  printf 'MUSIC%d RCDATA "%s"\n' "$i" "$f" >> music.rc
+  i=$((i+1))
+done
+cat music.rc
+
 $RC app.rc -O coff -o app_res.o
 $CC -O2 -std=c11 -municode -mwindows -Wall -Wextra \
     -o RoadRashSaveEditor.exe main.c app_res.o \
