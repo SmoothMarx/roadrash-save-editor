@@ -3,19 +3,35 @@
 Edits PC Road Rash save files (Road Rash 95 / the Steam 30th Anniversary
 release) without the game rejecting them as *"a bogus Road Rash Save file."*
 
-Three parts, no external dependencies:
+Four parts, no external dependencies:
 
 | File | What it is |
 |---|---|
-| `rrs.py` | the format: parse, checksum, edit, write. Also a self-test. |
-| `rrs_editor.pyw` | Windows GUI (tkinter, bundled with python.org builds). Saves in place, keeps a `.bak`. |
+| `dist/RoadRashSaveEditor.exe` | **the Windows app**: native Win32, 316 KB, no Python, no .NET, no installer. |
+| `win32/` | C source of that app (`main.c`, `rrs_core.h`, resources, icon, `build.sh`, `selftest.c`). |
+| `rrs.py` | the format as a Python module: parse, checksum, edit, write. Also a self-test. |
+| `rrs_editor.pyw` | the same editor in Python/tkinter (if you'd rather run source). Saves in place, keeps a `.bak`. |
 | `rrs_editor.html` | zero-install version: drag a save in, edit, download the fixed file. Runs in any browser. |
+
+## The Windows app
+
+`dist/RoadRashSaveEditor.exe` — open a `.RRS` (button, drag-and-drop, or
+double-click/"open with"), edit name / cash / bike, press Save. The checksum is
+recomputed on every save, the original is kept as `<file>.RRS.bak` the first
+time, and the status line says in colour whether the file will load.
+
+```
+win32/build.sh        # cross-compiles on Linux with mingw-w64, or run under MSYS2
+```
+
+Needs only `x86_64-w64-mingw32-gcc` and `windres`. Rebuild the self-test the same
+way (`selftest.exe`) and run it to check the checksum code in the binary.
 
 ## Try it in ten seconds
 
-Double-click `rrs_editor.html` (or drag it into a browser), drop a `.RRS` on
-it, change the cash, press **Download fixed .RRS**. The file you get back has a
-correct checksum, so the game accepts it.
+Run `RoadRashSaveEditor.exe`, or double-click `rrs_editor.html` (or drag it into
+a browser), drop a `.RRS` on it, change the cash, press **Download fixed .RRS**.
+The file you get back has a correct checksum, so the game accepts it.
 
 For in-place editing with an automatic backup:
 
@@ -82,18 +98,44 @@ Run the proof yourself:
 python rrs.py
 ```
 
-## Building a single .exe (Windows)
+## How the Windows app was verified
 
-PyInstaller cannot cross-compile, so this must run on a Windows machine with
-Python 3 installed:
+Everything below was run, not assumed (`wine64` 9.0 on Xvfb, mingw-w64 13):
+
+```
+selftest.exe (the same rrs_checksum the app links)
+  banzai.RRS           0x0063223A  PASS
+  killer rat.RRS       0x004652BD  PASS
+  Road Rash.RRS        0xFFB99DDD  PASS
+  stiletto.RRS         0x001649A7  PASS
+  newgame1.RRS (stale) 0x0322665D  PASS   <- the file the game rejected
+
+GUI, driven with real mouse/keyboard events
+  open save            cash 123456, bike 0x0D Perro Grande, checksum verified
+  type 424242 in cash  status turns amber, hex view updates live
+  click Save           file written, checksum 0x00A34E4D, status green
+  .bak                 byte-identical to the original file
+  bogus 160-byte file  rejected: "This is not a Road Rash save (header 0xAAAAAAAA)."
+```
+
+`dist/RoadRashSaveEditor.exe` — 316 KB, PE32+ x86-64, sha256
+`c19b2d0789510210578e4ed1e4d119f47a8db59b428cf438e700831e9f308bdf`.
+Screenshots in `docs/`.
+
+## Building the Windows .exe
+
+```
+win32/build.sh
+```
+
+Cross-compiles from Linux with mingw-w64, or run it inside MSYS2 on Windows.
+No PyInstaller, no Python on the target machine. If you'd rather package the
+Python editor instead, that one has to be built on Windows:
 
 ```
 pip install pyinstaller
 pyinstaller --onefile --windowed --name RoadRashSaveEditor rrs_editor.pyw
 ```
-
-The executable lands in `dist\RoadRashSaveEditor.exe`. Or just use
-`rrs_editor.html`, which needs nothing installed at all.
 
 ## Notes
 
