@@ -341,7 +341,14 @@ static void rebuild_work(void) {
     int lsel = (int)SendMessageW(g_level, CB_GETCURSEL, 0, 0);
     if (lsel >= 0) {
         LRESULT id = SendMessageW(g_level, CB_GETITEMDATA, lsel, 0);
-        if (id >= 0 && id <= 4) g_work[OFF_LEVEL] = (uint8_t)id;
+        if (id >= 0 && id <= 4) {
+            g_work[OFF_LEVEL] = (uint8_t)id;
+            /* the game clears the race mask when it promotes you (proven by
+             * the level-2 save: 0x0B went 0b01111 -> 0 with 0x0A 0 -> 1), so
+             * moving the level clears it here too instead of leaving a level
+             * marked with the previous level's races */
+            if ((uint8_t)id != g_orig[OFF_LEVEL]) g_work[OFF_RACES] = 0;
+        }
     }
 
     int csel = (int)SendMessageW(g_char, CB_GETCURSEL, 0, 0);

@@ -198,3 +198,31 @@ not lost):
 - `0x9C` moved once, between the fresh save and the first win - that same step
   also carried the bike edit (Kamikaze ZYX 250 -> Diablo Vipera N), so it is
   most likely bike derived, not race data.
+
+## Promotion - solved
+
+`fixtures/progression/` is the whole run from a fresh Cydney Bass career to
+level 2, one save per race:
+
+| save | `0x0A` level | `0x0B` races | slot `0x0D` | cash |
+|---|---|---|---|---|
+| fresh career | 0 | `0b00000` | 1 | 1,000 |
+| + Napa Valley | 0 | `0b01000` | 4 | 2,000 |
+| + The City | 0 | `0b01001` | 1 | 3,000 |
+| + The Peninsula | 0 | `0b01011` | 2 | 4,000 |
+| + Sierra Nevada | 0 | `0b01111` | 3 | 5,000 |
+| **promoted** | **1** | **`0b00000`** | 5 | 6,000 |
+
+That settles all three fields at once:
+
+- **Level `0x0A` is zero based and only moves on promotion** - 0 here, 1 for
+  level 2, 2 in the level-3 career. Straight line, three careers.
+- **`0x0B` is a per-race bitmask and it is cleared when you are promoted**
+  (`0b01111` -> `0` in the same step).
+- Bit order, proven by name: bit 0 The City, bit 1 The Peninsula, bit 2 Sierra
+  Nevada, bit 3 Napa Valley; bit 4 is Pacific Highway by elimination (the win
+  that promoted him set it, and promotion reset the mask before it could be
+  read).
+
+The app follows the same rule: changing the level clears the race mask, so you
+cannot leave level 4 marked with level 1's races.
