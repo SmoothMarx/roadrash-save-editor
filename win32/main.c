@@ -607,7 +607,7 @@ static void layout(void) {
     int cardTop = banner + S(18);
     int inner = w - pad * 2 - S(36);
 
-    MoveWindow(g_open, pad, banner - S(24) - S(40), S(172), S(40), TRUE);
+    MoveWindow(g_open, w - pad - S(172), banner - S(34) - S(40), S(172), S(40), TRUE);
 
     int x = pad + S(18), y = cardTop + S(38);
     int chW = S(190);
@@ -663,19 +663,21 @@ static void paint(HDC dc0, const RECT *update) {
 
     SetBkMode(dc, TRANSPARENT);
 
-    /* logo, then the title underneath it, top right */
-    int logoW = S(184);
+    /* logo, then the title underneath it, top left */
+    int logoW = S(176);
     int logoH = (g_logo && g_logoW) ? MulDiv(logoW, (int)g_logoH, (int)g_logoW) : S(110);
-    RECT lr = {w - pad - logoW, S(14), w - pad, S(14) + logoH};
+    RECT lr = {pad, S(12), pad + logoW, S(12) + logoH};
     logo_draw(dc, lr);
 
-    RECT tr = {w - pad - S(360), lr.bottom + S(2), w - pad, lr.bottom + S(28)};
+    RECT tr = {pad, lr.bottom + S(2), pad + S(380), lr.bottom + S(28)};
     draw_text_shadow(dc, L"Game save Editor", tr, g_fontTitle,
-                     RGB(255, 255, 255), DT_RIGHT | DT_SINGLELINE | DT_VCENTER);
+                     RGB(255, 255, 255), DT_LEFT | DT_SINGLELINE | DT_VCENTER);
 
-    RECT sr = {w - pad - S(360), lr.bottom + S(28), w - pad, lr.bottom + S(46)};
+    /* the file the button loaded, tucked under the button itself */
+    int btnY = banner - S(34) - S(40);
+    RECT sr = {w - pad - S(430), btnY + S(44), w - pad, btnY + S(62)};
     draw_text_shadow(dc, g_loaded ? g_path : L"No save loaded",
-                     sr, g_fontSub, RGB(0xDD, 0xE2, 0xEA),
+                     sr, g_fontSub, RGB(0xE4, 0xE8, 0xEF),
                      DT_RIGHT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_PATH_ELLIPSIS);
 
     int cardTop = banner + S(18);
@@ -978,7 +980,7 @@ static LRESULT CALLBACK wnd_proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
     case WM_GETMINMAXINFO: {
         MINMAXINFO *mm = (MINMAXINFO *)lp;
         mm->ptMinTrackSize.x = S(780);
-        mm->ptMinTrackSize.y = S(448);
+        mm->ptMinTrackSize.y = S(484);
         return 0;
     }
     case WM_ERASEBKGND:
@@ -1088,7 +1090,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
     RegisterClassExW(&wc);
 
     g_dpi = dpi_of(NULL);
-    int w = MulDiv(880, g_dpi, 96), h = MulDiv(456, g_dpi, 96);
+    int w = MulDiv(880, g_dpi, 96), h = MulDiv(492, g_dpi, 96);
     int scrW = GetSystemMetrics(SM_CXSCREEN), scrH = GetSystemMetrics(SM_CYSCREEN);
     g_main = CreateWindowExW(0, L"RRSE_WINDOW", APP_TITLE, WS_OVERLAPPEDWINDOW,
                              (scrW - w) / 2, (scrH - h) / 2, w, h,
