@@ -227,7 +227,31 @@ That settles all three fields at once:
 The app follows the same rule: changing the level clears the race mask, so you
 cannot leave level 4 marked with level 1's races.
 
-The app exposes the mask as five clickable boxes ("Races won this level"), so
+The app exposes the mask as five clickable boxes ("Races done this level"), so
 you can mark any combination of races without playing them. Toggling one and
 saving changes `0x0B` and the checksum and nothing else - verified both ways
 (`0b01111` -> `0b11111` on, `0b11111` -> `0b11110` off).
+
+### The bit means "finished", not "won" - corrected
+
+`fixtures/slimjim-3rd.RRS` is the same career as `fixtures/slimjim-club.RRS`
+one race later, and Pedro finished **third**. `0x0B` still went `0` -> `0b1000`:
+the bit tracks a race *completed*, not a race won. Any earlier wording that
+called these "wins" was wrong; the app now says "Races done this level".
+
+The same save puts `0x0E` at 2 where the base save has 0:
+
+- every winning save from the Cydney run has `0x0E` = 0
+- the level-3 career and this third place both have `0x0E` = 2
+- third place -> 2
+
+That fits **`0x0E` = finishing position - 1** (0 = first). Not proven: needs a
+2nd or 4th place save to pin it.
+
+### Weapons are not in the save
+
+`fixtures/slimjim-club.RRS` was saved with a club in hand and differs from the
+fresh Slim Jim career in only the level, bike, cash and checksum - all of which
+came from the edit, not the game. No byte tracks the weapon. Weapons are race
+session state, not career state, so a 160-byte career save has nowhere to keep
+them.

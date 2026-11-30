@@ -807,7 +807,7 @@ static void paint(HDC dc0, const RECT *update) {
         SetTextColor(dc, C_MUTED);
         SelectObject(dc, g_fontSmall);
         RECT rl = {boxes[0].left, boxes[0].top - S(22), boxes[0].left + S(230), boxes[0].top - S(4)};
-        DrawTextW(dc, L"Races won this level - click to toggle", -1, &rl,
+        DrawTextW(dc, L"Races done this level - click to toggle", -1, &rl,
                   DT_LEFT | DT_SINGLELINE);
         for (int i = 0; i < 5; i++) {
             RECT b = boxes[i];

@@ -96,14 +96,15 @@ fresh careers the game wrote, all with valid checksums
 
 **Level is save byte `0x0A`, zero based** (0 = level 1, 4 = level 5): eight
 fresh careers read 0, the level-3 career reads 2, and racing never moves it.
-**`0x0B` is a per-race bitmask for the current level** - bit 0 The City, 1 The
+**`0x0B` is a per-race "finished" bitmask for the current level** - bit 0 The City, 1 The
 Peninsula, 2 Sierra Nevada, 3 Napa Valley, 4 Pacific Highway - and **the game
 clears it when it promotes you**. Proven end to end by a save-per-race run from
 a fresh career to level 2 (`fixtures/progression/`): the mask filled one bit at
 a time, then went `0b01111` -> `0` in the same save where `0x0A` went 0 -> 1.
 `0x0D` is the race slot. The app clears the mask when you change the level, the
 same way the game does, and the five boxes next to the bike are clickable, so
-you can pick exactly which races count as won.
+you can pick exactly which races count as done. The bit means *finished*, not
+*won* - a third place sets it too (proven with a save).
 
 Race *records* (times and per-track data in `0x30`-`0x9F`) are **not** mapped yet — see
 `docs/MAPPING.md` for what is proven, what is suspected, and the captures that
@@ -182,7 +183,7 @@ by loading a real file and saving it untouched - the result has to be
 byte-identical.
 
 `dist/RoadRashSaveEditor.exe` — 316 KB, PE32+ x86-64, sha256
-`fa3ace3b16ce027c7eb41bbcc1086651fd8417461db2da67b23b0f3aeedc0b7a`.
+`6a25712ed6aba2dc4cad1de08e731f133dcb2793c72809301544220208e8807a`.
 Screenshots in `docs/`.
 
 ## Building the Windows .exe
