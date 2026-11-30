@@ -59,6 +59,9 @@
 #define ID_MAXCASH 1008
 #define ID_CHAR    1009
 
+/* item data for a class header row inside the bike list */
+#define BIKE_SEP   (-1)
+
 #define BANNER_H_DESIGN 200
 
 typedef struct { int id; const char *name; } BikeName;
@@ -89,6 +92,13 @@ static const BikeName kBikes[] = {
     {0x07, "Diablo Vipera N (1000cc)"},
 };
 
+/* Class headers drawn into the bike list: position in kBikes + caption. */
+static const struct { int at; const char *label; } kBikeSeps[] = {
+    {0,  "RAT BIKES"},
+    {5,  "SPORT BIKES"},
+    {10, "SUPER BIKES"},
+};
+
 /* Character ids, from the game's own 8-entry table at 0x657040. The save byte
  * 0x09 is the table index + 1: eight fresh careers handed over (Axle ..
  * Teflon Mike) read 01..08 in exactly this order. */
@@ -111,6 +121,7 @@ static HICON  g_icon;
 static int    g_dpi = 96;
 static int    g_hoverOpen, g_hoverSave, g_hoverRevert;
 static int    g_backup_checked = 0;
+static int    g_bike_last = -1;   /* last real bike selection */
 
 static GpImage  *g_banner, *g_logo;
 static UINT      g_bannerW, g_bannerH, g_logoW, g_logoH;
@@ -355,6 +366,13 @@ static void add_bike_item(int id) {
     SendMessageW(g_bike, CB_SETITEMDATA, idx, (LPARAM)id);
 }
 
+static void add_bike_sep(const char *label) {
+    wchar_t text[64];
+    MultiByteToWideChar(CP_ACP, 0, label, -1, text, 64);
+    int idx = (int)SendMessageW(g_bike, CB_ADDSTRING, 0, (LPARAM)text);
+    SendMessageW(g_bike, CB_SETITEMDATA, idx, (LPARAM)BIKE_SEP);
+}
+
 static void fill_form_from_work(void) {
     wchar_t name[64], cash[32];
     g_busy = 1;
@@ -388,13 +406,17 @@ static void fill_form_from_work(void) {
     int bike = g_work[OFF_BIKE];
     int have = 0;
     for (size_t i = 0; i < sizeof(kBikes) / sizeof(kBikes[0]); i++) {
+        for (size_t k = 0; k < sizeof(kBikeSeps) / sizeof(kBikeSeps[0]); k++)
+            if (kBikeSeps[k].at == (int)i) add_bike_sep(kBikeSeps[k].label);
         add_bike_item(kBikes[i].id);
         if (kBikes[i].id == bike) have = 1;
     }
     if (!have) add_bike_item(bike);
+    g_bike_last = -1;
     for (int i = 0; i < (int)SendMessageW(g_bike, CB_GETCOUNT, 0, 0); i++) {
         if ((int)SendMessageW(g_bike, CB_GETITEMDATA, i, 0) == bike) {
             SendMessageW(g_bike, CB_SETCURSEL, i, 0);
+            g_bike_last = i;
             break;
         }
     }
@@ -458,6 +480,67 @@ static void draw_checkbox(const DRAWITEMSTRUCT *di) {
     RECT t = {b.right + S(9), r.top, r.right, r.bottom};
     DrawTextW(di->hDC, L"Backup current Gamesave", -1, &t,
               DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+}
+
+static void draw_bike_combo(const DRAWITEMSTRUCT *di) {
+    HDC dc = di->hDC;
+    RECT r = di->rcItem;
+    int idx = (int)di->itemID;
+    wchar_t text[128];
+
+    text[0] = 0;
+    /* ODS_COMBOBOXEDIT means "this is the closed field", not a list row: the
+     * system sends the *selected* index with the selected flag set, which would
+     * otherwise paint the field in the highlight colour. */
+    if (idx == -1 || (di->itemState & ODS_COMBOBOXEDIT)) {
+        int sel = (int)SendMessageW(g_bike, CB_GETCURSEL, 0, 0);
+        if (sel >= 0) SendMessageW(g_bike, CB_GETLBTEXT, sel, (LPARAM)text);
+        fill_rect(dc, r, C_CARD);
+        SetBkMode(dc, TRANSPARENT);
+        SetTextColor(dc, C_TEXT);
+        SelectObject(dc, g_font);
+        RECT t = r;
+        t.left += S(3);
+        DrawTextW(dc, text, -1, &t,
+                  DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+        return;
+    }
+
+    SendMessageW(g_bike, CB_GETLBTEXT, (WPARAM)idx, (LPARAM)text);
+
+    if ((int)(INT_PTR)di->itemData == BIKE_SEP) {
+        /* class header: a muted caption with a rule running to the right */
+        fill_rect(dc, r, C_CARD);
+        SetBkMode(dc, TRANSPARENT);
+        SetTextColor(dc, C_MUTED);
+        SelectObject(dc, g_fontSmall);
+        RECT t = r;
+        t.left += S(6);
+        DrawTextW(dc, text, -1, &t, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        SIZE sz = {0, 0};
+        GetTextExtentPoint32W(dc, text, lstrlenW(text), &sz);
+        int x1 = t.left + sz.cx + S(7);
+        int y = (r.top + r.bottom) / 2;
+        if (x1 < r.right - S(6)) {
+            HPEN pen = CreatePen(PS_SOLID, 1, C_BORDER);
+            HGDIOBJ op = SelectObject(dc, pen);
+            MoveToEx(dc, x1, y, NULL);
+            LineTo(dc, r.right - S(6), y);
+            SelectObject(dc, op);
+            DeleteObject(pen);
+        }
+        return;
+    }
+
+    int selected = (di->itemState & ODS_SELECTED) != 0;
+    fill_rect(dc, r, selected ? C_ACCENT : C_CARD);
+    SetBkMode(dc, TRANSPARENT);
+    SetTextColor(dc, selected ? RGB(255, 255, 255) : C_TEXT);
+    SelectObject(dc, g_font);
+    RECT t = r;
+    t.left += S(3);
+    DrawTextW(dc, text, -1, &t,
+              DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
 }
 
 static void draw_button(const DRAWITEMSTRUCT *di) {
@@ -800,8 +883,23 @@ static void on_command(WPARAM wp) {
         if (code == EN_CHANGE && !g_busy && g_loaded)
             InvalidateRect(g_main, NULL, FALSE);
         break;
-    case ID_CHAR:
     case ID_BIKE:
+        if (code == CBN_SELCHANGE && !g_busy) {
+            int sel = (int)SendMessageW(g_bike, CB_GETCURSEL, 0, 0);
+            if (sel >= 0 &&
+                (int)(INT_PTR)SendMessageW(g_bike, CB_GETITEMDATA, sel, 0) == BIKE_SEP) {
+                /* a class header is not a bike: snap back to the real pick */
+                if (g_bike_last >= 0)
+                    SendMessageW(g_bike, CB_SETCURSEL, g_bike_last, 0);
+                else
+                    fill_form_from_work();
+                break;
+            }
+            g_bike_last = sel;
+            if (g_loaded) InvalidateRect(g_main, NULL, FALSE);
+        }
+        break;
+    case ID_CHAR:
         if (code == CBN_SELCHANGE && !g_busy && g_loaded)
             InvalidateRect(g_main, NULL, FALSE);
         break;
@@ -844,7 +942,8 @@ static LRESULT CALLBACK wnd_proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
 
         g_bike = CreateWindowExW(0, L"COMBOBOX", L"",
                                  WS_CHILD | WS_VISIBLE | WS_TABSTOP |
-                                     CBS_DROPDOWNLIST | WS_VSCROLL,
+                                     CBS_DROPDOWNLIST | CBS_OWNERDRAWFIXED |
+                                     CBS_HASSTRINGS | WS_VSCROLL,
                                  0, 0, 10, 200, h, (HMENU)ID_BIKE,
                                  GetModuleHandleW(NULL), NULL);
 
@@ -894,6 +993,18 @@ static LRESULT CALLBACK wnd_proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
     case WM_DRAWITEM: {
         DRAWITEMSTRUCT *di = (DRAWITEMSTRUCT *)lp;
         if (di->CtlType == ODT_BUTTON) { draw_button(di); return TRUE; }
+        if (di->CtlType == ODT_COMBOBOX && di->CtlID == ID_BIKE) {
+            draw_bike_combo(di);
+            return TRUE;
+        }
+        break;
+    }
+    case WM_MEASUREITEM: {
+        MEASUREITEMSTRUCT *mi = (MEASUREITEMSTRUCT *)lp;
+        if (mi->CtlType == ODT_COMBOBOX && mi->CtlID == ID_BIKE) {
+            mi->itemHeight = S(23);
+            return TRUE;
+        }
         break;
     }
     case WM_CTLCOLOREDIT: {

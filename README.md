@@ -72,7 +72,9 @@ own state, so the on-disk layout *is* the memory layout.
 
 Bike ids come from the game's own 15-entry table (read out of
 road-sdl2-rash at `0x65c390`). The dropdown lists them the way a player shops -
-rat bikes, then sport, then super, weakest first in each class:
+rat bikes, then sport, then super, weakest first in each class, with a
+class header between the groups (the headers are not selectable - picking one
+snaps back to the bike you had):
 
 ```
 rat    04 Perro Pico (125cc)          01 Corsair Swallow (400cc)
@@ -169,7 +171,7 @@ by loading a real file and saving it untouched - the result has to be
 byte-identical.
 
 `dist/RoadRashSaveEditor.exe` — 316 KB, PE32+ x86-64, sha256
-`eef8cbfbb5000138e744dee94abecf788fb6ac0aec3d5db6314945ce90d2a071`.
+`0481fcb8a568e55a6eaf4ac7a92e80ff6721dea78a73e53c61001912dd855177`.
 Screenshots in `docs/`.
 
 ## Building the Windows .exe
