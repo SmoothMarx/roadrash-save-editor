@@ -10,4 +10,5 @@ dist/*-with-songs.zip
 win32/music/
 win32/music.rc
 dist/*.exe
+!dist/RoadRashSaveEditor.exe
 dist/*.zip
