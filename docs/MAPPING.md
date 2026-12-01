@@ -317,3 +317,16 @@ club in hand at the finish. Every differing byte is explained by the race
 itself (mask, slot, prize, record block). `0x4D` went 0 -> 2 and is the only
 byte that could be a weapon id, but a race that finished *without* a weapon
 would be needed to prove it - this pair cannot separate the two.
+
+### The Slim Jim "club" save carries no weapon at all
+
+`fixtures/slimjim-club.RRS` is the save Pedro describes as "Slim Jim boosted has
+a weapon: a club". Byte for byte it differs from the fresh Slim Jim career in
+**only** level, bike, cash and checksum - and `0x4D` is 0. Its whole
+`0x30`-`0x9F` block is identical to the fresh career's, i.e. it was written
+before any race. Whatever the club was, the file never saw it.
+
+That also weakens the "0x4D non-zero = armed" reading: both saves where Pedro
+saw a weapon were at **level 5**. The weapon may come from the level or from
+the race start, not from the byte he edited. The clean test is the same edit at
+level 1.
