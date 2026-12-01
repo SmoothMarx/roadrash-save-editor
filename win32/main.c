@@ -120,13 +120,13 @@ static const BikeName kLevels[] = {
     {4, "Level 5"},
 };
 
-/* EXPERIMENT: byte 0x4D. 0 = no weapon, anything else = the rider starts the
- * race armed. Values 1..5 all produce the same weapon for a given character
- * (tested in game), so this is an on/off switch, not a weapon id - the type
- * comes from somewhere else. */
+/* EXPERIMENT: byte 0x4D. "None" is kept alongside "Chain" on purpose - with a
+ * single item the combo would write a chain into every save on Save, even ones
+ * the player never touched. Any value the file holds that is not in this table
+ * is added as a raw number so nothing is lost. */
 static const BikeName kWeapons[] = {
-    {0, "None"}, {1, "1"}, {2, "2"}, {3, "3"}, {4, "4"},
-    {5, "5"},    {6, "6"}, {7, "7"}, {8, "8"}, {9, "9"},
+    {0, "None"},
+    {2, "Chain"},     /* the only weapon seen so far; 1..5 all produced it */
 };
 
 static const BikeName kChars[] = {

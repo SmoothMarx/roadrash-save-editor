@@ -186,7 +186,7 @@ by loading a real file and saving it untouched - the result has to be
 byte-identical.
 
 `dist/RoadRashSaveEditor.exe` — 316 KB, PE32+ x86-64, sha256
-`f183331a39d513eedf244dae7d8c0e81400394f68d290e4fbf5b664bbc748fcc`.
+`f229da891938100298d05e38777f08cec0afb6ddbf4694d8c4ed893d43a125ce`.
 Screenshots in `docs/`.
 
 ## Building the Windows .exe
@@ -216,8 +216,8 @@ pyinstaller --onefile --windowed --name RoadRashSaveEditor rrs_editor.pyw
 
 ## Weapon (experimental)
 
-There is a **Weapon** dropdown that writes byte `0x4D`. It is a test, not a
-proven field: that byte was 2 in the one save that finished a race holding a
+There is a **Weapon** dropdown that writes byte `0x4D`, offering **None** and
+**Chain** - the only weapon seen so far. It is a test, not a proven field: that byte was 2 in the one save that finished a race holding a
 club and 0 everywhere else, but it also sits inside a 16-bit value that looks
 like a race time in other saves. Change it, load the save, and see what the
 game does.
