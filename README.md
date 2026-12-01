@@ -3,16 +3,24 @@
 Edits PC Road Rash save files (Road Rash 95 / the Steam 30th Anniversary
 release) without the game rejecting them as *"a bogus Road Rash Save file."*
 
+Edit name, cash, bike, character, level and the races you have qualified, or
+build a brand new career from scratch - the checksum is recomputed every time,
+and the format is documented byte by byte in [`docs/MAPPING.md`](docs/MAPPING.md)
+from saves the game itself wrote.
+
 ![The Windows app](docs/windows-app.png)
+
+**Download:** grab `RoadRashSaveEditor-win64.zip` from
+[Releases](../../releases) - one exe, no installer, no .NET, no Python.
 
 Four parts, no external dependencies:
 
 | File | What it is |
 |---|---|
-| `dist/RoadRashSaveEditor.exe` | **the Windows app**: native Win32, 438 KB, no Python, no .NET, no installer. |
+| `dist/RoadRashSaveEditor.exe` | **the Windows app**: native Win32, no Python, no .NET, no installer (built by `win32/build.sh`). |
 | `win32/` | C source of that app (`main.c`, `rrs_core.h`, banner, icon, `build.sh`, `selftest.c`). |
 | `rrs.py` | the format as a Python module: parse, checksum, edit, write. Also a self-test. |
-| `rrs_editor.pyw` | the same editor in Python/tkinter (if you'd rather run source). Saves in place, keeps a `.bak`. |
+| `rrs_editor.py` | the same editor in Python/tkinter (if you'd rather run source). Saves in place, keeps a `.bak`. |
 | `rrs_editor.html` | zero-install version: drag a save in, edit, download the fixed file. Runs in any browser. |
 
 ## The Windows app
