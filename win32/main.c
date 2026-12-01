@@ -940,12 +940,6 @@ static void paint(HDC dc0, const RECT *update) {
         music_buttons(w, &bm, &bn);
         draw_music_button(dc, bm, 0);
         draw_music_button(dc, bn, 1);
-        if (g_track >= 0) {
-            RECT nr = {w - pad - S(320), bm.bottom + S(4), w - pad, bm.bottom + S(20)};
-            draw_text_shadow(dc, g_muted ? L"muted" : g_song_label[g_track], nr, g_fontSmall,
-                             RGB(0xE4, 0xE8, 0xEF),
-                             DT_RIGHT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-        }
     }
 
     RECT sr = {w - pad - S(430), btnY + S(44), w - pad, btnY + S(62)};
@@ -1013,8 +1007,8 @@ static void paint(HDC dc0, const RECT *update) {
         races_boxes(w, boxes);
         SetTextColor(dc, C_MUTED);
         SelectObject(dc, g_fontSmall);
-        RECT rl = {boxes[0].left, boxes[0].top - S(22), boxes[0].left + S(230), boxes[0].top - S(4)};
-        DrawTextW(dc, L"Races done this level - click to toggle", -1, &rl,
+        RECT rl = {boxes[0].left, boxes[0].top - S(22), w - S(24), boxes[0].top - S(4)};
+        DrawTextW(dc, L"Races done this level - the game rewrites these when you race", -1, &rl,
                   DT_LEFT | DT_SINGLELINE);
         for (int i = 0; i < 5; i++) {
             RECT b = boxes[i];

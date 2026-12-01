@@ -255,3 +255,27 @@ fresh Slim Jim career in only the level, bike, cash and checksum - all of which
 came from the edit, not the game. No byte tracks the weapon. Weapons are race
 session state, not career state, so a 160-byte career save has nowhere to keep
 them.
+
+## The race mask is a readout, not a switch (important)
+
+`fixtures/newbuilder-before-race.RRS` was written by the app's New Save builder
+with **all five race boxes ticked** (`0x0B` = `0b11111`). The game loaded it,
+one race was run (Napa Valley, bit 3), and
+`fixtures/newbuilder-after-race-club.RRS` came back with `0x0B` = `0b01000`.
+
+The game threw away the four races that were only ticked in the editor and kept
+the one that actually happened. So `0x0B` is **derived** - the game rebuilds it
+from its own per-race data, which lives in the `0x30`-`0x9F` block that changed
+in the same save. Ticking a box in the editor does not count as winning a race
+and does not survive a race.
+
+The level did not move either: `0x0A` stayed 4 (level 5) even though all five
+boxes were marked done.
+
+## The club did not leave a mark
+
+Two saves from the same freshly built career, one race apart, the second with a
+club in hand at the finish. Every differing byte is explained by the race
+itself (mask, slot, prize, record block). `0x4D` went 0 -> 2 and is the only
+byte that could be a weapon id, but a race that finished *without* a weapon
+would be needed to prove it - this pair cannot separate the two.
