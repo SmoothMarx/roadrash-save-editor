@@ -297,10 +297,18 @@ The runtime weapon slots are per-rider race state, not save state:
 `0x13504f6` and friends index `0x4c7f70 + slot*4`, four dwords for four riders,
 cleared at the start of every race. Nothing in `career_save` copies them.
 
-Best remaining theory, from the game's own trash talk ("Axle's got a chain",
-"Glad you found a use for that club, Slim", "Pearl and Axle have chains"): each
-rider carries a signature weapon, and the byte only says whether they have one
-in hand. Test: same save, `0x4D` = 2, character = Slim Jim instead of Bose.
+**Retracted theory**: "the weapon is the rider's, so the type comes from the
+character". Pedro shoots that down - weapons are pickups, and any rider can end
+a race holding anything. So the type is chosen at runtime, and if it survives a
+save at all it has to live in a byte we have not identified.
+
+What is still true: `0x4D` non-zero puts a weapon in your hands at the start of
+the next race, and the value's size does not pick which one.
+
+Next experiment (needs two saves, same career): finish one race holding a
+**club**, save, then finish another holding a **chain**, save. Diff the pair -
+whichever byte moves is the weapon type, and `0x4D` is just the flag that says
+you are holding something.
 
 ## The club did not leave a mark
 
