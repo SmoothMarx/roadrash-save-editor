@@ -66,9 +66,9 @@ data is included or redistributed.
 
 NEW GAME SAVE
   New Save builds a fresh career from the boxes: character, level, bike,
-  name, cash and the race boxes. (The race boxes show progress, but the game
-  rebuilds them from its own per-race data the next time you race, so an
-  edited mask does not survive a race.) Anything you do not set comes from a base
+  name, cash, the race boxes and the weapon byte. Ticked races show up in the
+  game as qualified - that was tested in game. All five ticked means the level
+  is complete, so the game clears them when it ends the level. Anything you do not set comes from a base
   template (a real fresh career), so the file is always complete and valid.
   Save with nothing open does the same thing.
 

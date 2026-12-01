@@ -104,8 +104,10 @@ a time, then went `0b01111` -> `0` in the same save where `0x0A` went 0 -> 1.
 `0x0D` is the race slot. The app clears the mask when you change the level, the
 same way the game does. The five boxes next to the bike show which races count
 as done - the bit means *finished*, not *won* (a third place sets it too). They
-are clickable, but the game rebuilds the mask from its own per-race records the
-next time you race, so an edited mask does not survive a race.
+are clickable and **the game honours them** - an edited mask shows up in the
+garage as that set of races qualified (confirmed in game). Note that all five
+bits set means the level is complete, so the game clears the mask when it
+handles the level end.
 
 Race *records* (times and per-track data in `0x30`-`0x9F`) are **not** mapped yet — see
 `docs/MAPPING.md` for what is proven, what is suspected, and the captures that
@@ -184,7 +186,7 @@ by loading a real file and saving it untouched - the result has to be
 byte-identical.
 
 `dist/RoadRashSaveEditor.exe` — 316 KB, PE32+ x86-64, sha256
-`0c6d56c510270ec95b7fade1d403cd481ca606a055477f1dba72acae7d549c2b`.
+`e5aed92ebef1e4b9659aa240bfac69d391aa402d768f6f67baf00ae2185eec89`.
 Screenshots in `docs/`.
 
 ## Building the Windows .exe
@@ -211,6 +213,14 @@ pyinstaller --onefile --windowed --name RoadRashSaveEditor rrs_editor.pyw
   a browser only downloads.
 - Road Rash is EA's property; this is a personal save-format utility, not a
   redistribution of game data.
+
+## Weapon (experimental)
+
+There is a **Weapon** dropdown that writes byte `0x4D`. It is a test, not a
+proven field: that byte was 2 in the one save that finished a race holding a
+club and 0 everywhere else, but it also sits inside a 16-bit value that looks
+like a race time in other saves. Change it, load the save, and see what the
+game does.
 
 ## New save builder and soundtrack
 

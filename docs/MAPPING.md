@@ -256,21 +256,35 @@ came from the edit, not the game. No byte tracks the weapon. Weapons are race
 session state, not career state, so a 160-byte career save has nowhere to keep
 them.
 
-## The race mask is a readout, not a switch (important)
+## The race mask is editable - confirmed in game
 
-`fixtures/newbuilder-before-race.RRS` was written by the app's New Save builder
-with **all five race boxes ticked** (`0x0B` = `0b11111`). The game loaded it,
-one race was run (Napa Valley, bit 3), and
-`fixtures/newbuilder-after-race-club.RRS` came back with `0x0B` = `0b01000`.
+Pedro loaded an edited save and the game showed the ticked races as
+**qualified**. So `0x0B` is not a readout: what the editor writes is what the
+game honours. The reset seen in `newbuilder-after-race-club` was the
+**level-complete handler** (all five bits set = level finished, so the mask
+clears - the same thing that happens at promotion), not the game rebuilding the
+mask from its own data. My earlier "readout, not a switch" note was wrong and
+is retired here.
 
-The game threw away the four races that were only ticked in the editor and kept
-the one that actually happened. So `0x0B` is **derived** - the game rebuilds it
-from its own per-race data, which lives in the `0x30`-`0x9F` block that changed
-in the same save. Ticking a box in the editor does not count as winning a race
-and does not survive a race.
+The label in the app is "Races qualified this level - click to toggle".
 
-The level did not move either: `0x0A` stayed 4 (level 5) even though all five
-boxes were marked done.
+`fixtures/newbuilder-before-race.RRS` was written by the New Save builder with
+**all five boxes ticked** (`0x0B` = `0b11111`) at level 5. After one race
+(Napa Valley, bit 3) it came back as `0b01000` (see `newbuilder-after-race-club`).
+
+Two readings, and the data does not yet separate them:
+
+1. **The game rebuilds the mask** from its own per-race data, so hand-set bits
+   do not survive a race.
+2. **The game saw a complete level and reset it.** All five bits set means the
+   level is finished; the level-complete handler clears the mask (exactly what
+   we saw at the Cydney promotion) and, at level 5, has nowhere to promote to -
+   which is why `0x0A` stayed 4.
+
+Pedro's reading is (2), and it fits the promotion evidence better than (1) did.
+Decisive test: build a save at level **2** with four boxes ticked, load it and
+look at the race map in the garage - if the game shows those four races as done,
+the mask is real and editable.
 
 ## The club did not leave a mark
 

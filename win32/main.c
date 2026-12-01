@@ -37,6 +37,7 @@
 #define OFF_CHAR       0x09
 #define OFF_LEVEL      0x0A
 #define OFF_RACES      0x0B
+#define OFF_WEAPON     0x4D   /* candidate only - see docs */
 #define OFF_BIKE       0x0C
 #define OFF_CASH       0x10
 #define OFF_NAME       0x14
@@ -63,6 +64,7 @@
 #define ID_CHAR    1009
 #define ID_LEVEL   1010
 #define ID_NEW     1011
+#define ID_WEAPON  1012
 
 /* item data for a class header row inside the bike list */
 #define BIKE_SEP   (-1)
@@ -118,6 +120,18 @@ static const BikeName kLevels[] = {
     {4, "Level 5"},
 };
 
+/* EXPERIMENT: byte 0x4D was 2 in a save that finished a race holding a club,
+ * 0 otherwise. It sits inside a 16-bit value that looks like a race time in
+ * other saves, so this is a test, not a proven weapon id. */
+static const BikeName kWeapons[] = {
+    {0, "None"},
+    {1, "1"},
+    {2, "2 (club)"},
+    {3, "3"},
+    {4, "4"},
+    {5, "5"},
+};
+
 static const BikeName kChars[] = {
     {1, "Axle"},
     {2, "Bose Jefferson"},
@@ -130,7 +144,7 @@ static const BikeName kChars[] = {
 };
 
 static HWND   g_main, g_open, g_save, g_revert, g_name, g_cash, g_bike, g_char,
-              g_level, g_new, g_backup, g_max;
+              g_level, g_weapon, g_new, g_backup, g_max;
 static HFONT  g_font, g_fontBold, g_fontSmall, g_fontTitle, g_fontSub;
 static HBRUSH g_brEdit, g_brBg;
 static HICON  g_icon;
@@ -355,6 +369,12 @@ static void rebuild_work(void) {
 
     g_work[OFF_RACES] = (uint8_t)(g_race_bits & 0x1F);
 
+    int wsel = (int)SendMessageW(g_weapon, CB_GETCURSEL, 0, 0);
+    if (wsel >= 0) {
+        LRESULT id = SendMessageW(g_weapon, CB_GETITEMDATA, wsel, 0);
+        if (id >= 0 && id <= 255) g_work[OFF_WEAPON] = (uint8_t)id;
+    }
+
     int lsel = (int)SendMessageW(g_level, CB_GETCURSEL, 0, 0);
     if (lsel >= 0) {
         LRESULT id = SendMessageW(g_level, CB_GETITEMDATA, lsel, 0);
@@ -426,6 +446,30 @@ static void fill_form_from_work(void) {
     SetWindowTextW(g_cash, cash);
 
     g_race_bits = g_work[OFF_RACES] & 0x1F;
+    SendMessageW(g_weapon, CB_RESETCONTENT, 0, 0);
+    {
+        int wp = g_work[OFF_WEAPON], have = 0;
+        for (size_t i = 0; i < sizeof(kWeapons) / sizeof(kWeapons[0]); i++) {
+            wchar_t text[32];
+            MultiByteToWideChar(CP_ACP, 0, kWeapons[i].name, -1, text, 32);
+            int idx = (int)SendMessageW(g_weapon, CB_ADDSTRING, 0, (LPARAM)text);
+            SendMessageW(g_weapon, CB_SETITEMDATA, idx, (LPARAM)kWeapons[i].id);
+            if (kWeapons[i].id == wp) have = 1;
+        }
+        if (!have) {
+            wchar_t text[32];
+            swprintf(text, 32, L"%d", wp);
+            int idx = (int)SendMessageW(g_weapon, CB_ADDSTRING, 0, (LPARAM)text);
+            SendMessageW(g_weapon, CB_SETITEMDATA, idx, (LPARAM)wp);
+        }
+        for (int i = 0; i < (int)SendMessageW(g_weapon, CB_GETCOUNT, 0, 0); i++) {
+            if ((int)SendMessageW(g_weapon, CB_GETITEMDATA, i, 0) == wp) {
+                SendMessageW(g_weapon, CB_SETCURSEL, i, 0);
+                break;
+            }
+        }
+    }
+
     SendMessageW(g_level, CB_RESETCONTENT, 0, 0);
     int lv = g_work[OFF_LEVEL];
     int lv_have = 0;
@@ -842,7 +886,7 @@ static void races_boxes(int w, RECT *boxes) {
     int pad = S(24), banner = S(BANNER_H_DESIGN);
     int x = pad + S(18);
     int y2 = banner + S(18) + S(96);
-    int rx = x + S(340) + S(28);
+    int rx = x + S(300) + S(12) + S(130) + S(30);
     int ry = y2 + S(6);
     for (int i = 0; i < 5; i++) {
         int bx = rx + i * S(22);
@@ -873,7 +917,6 @@ static void layout(void) {
     int maxW = S(44);
     int nameW = inner - chW - lvW - cashW - maxW - S(48);
     if (nameW < S(150)) nameW = S(150);
-    int bikeW = S(340);
     int y2 = cardTop + S(96);
 
     MoveWindow(g_char, x, y, chW, S(200), TRUE);
@@ -884,7 +927,8 @@ static void layout(void) {
     int cx = nx + nameW + S(12);
     MoveWindow(g_cash, cx, y, cashW, S(24), TRUE);
     MoveWindow(g_max,  cx + cashW + S(12), y + S(1), maxW, S(22), TRUE);
-    MoveWindow(g_bike, x, y2, bikeW, S(340), TRUE);
+    MoveWindow(g_bike, x, y2, S(300), S(340), TRUE);
+    MoveWindow(g_weapon, x + S(300) + S(12), y2, S(130), S(160), TRUE);
 
     int by = h - S(24) - S(40);
     int revertX = w - pad - S(150) - S(12) - S(110);
@@ -974,8 +1018,10 @@ static void paint(HDC dc0, const RECT *update) {
     int cx = nx + nameW + S(12);
     RECT l2 = {cx, y - S(19), cx + cashW + S(50), y - S(3)};
     DrawTextW(dc, L"Cash ($)", -1, &l2, DT_LEFT | DT_SINGLELINE);
-    RECT l3 = {x, y2 - S(19), x + S(340), y2 - S(3)};
+    RECT l3 = {x, y2 - S(19), x + S(300), y2 - S(3)};
     DrawTextW(dc, L"Bike", -1, &l3, DT_LEFT | DT_SINGLELINE);
+    RECT l4 = {x + S(312), y2 - S(19), x + S(442), y2 - S(3)};
+    DrawTextW(dc, L"Weapon", -1, &l4, DT_LEFT | DT_SINGLELINE);
 
     HPEN penBorder = CreatePen(PS_SOLID, 1, C_BORDER);
     HGDIOBJ opn = SelectObject(dc, penBorder);
@@ -1008,7 +1054,7 @@ static void paint(HDC dc0, const RECT *update) {
         SetTextColor(dc, C_MUTED);
         SelectObject(dc, g_fontSmall);
         RECT rl = {boxes[0].left, boxes[0].top - S(22), w - S(24), boxes[0].top - S(4)};
-        DrawTextW(dc, L"Races done this level - the game rewrites these when you race", -1, &rl,
+        DrawTextW(dc, L"Races qualified this level - click to toggle", -1, &rl,
                   DT_LEFT | DT_SINGLELINE);
         for (int i = 0; i < 5; i++) {
             RECT b = boxes[i];
@@ -1270,6 +1316,7 @@ static void on_command(WPARAM wp) {
             if (g_loaded) InvalidateRect(g_main, NULL, FALSE);
         }
         break;
+    case ID_WEAPON:
     case ID_LEVEL:
     case ID_CHAR:
         if (code == CBN_SELCHANGE && !g_busy && g_loaded)
@@ -1328,6 +1375,12 @@ static LRESULT CALLBACK wnd_proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
                                    0, 0, 10, 10, h, (HMENU)ID_BACKUP,
                                    GetModuleHandleW(NULL), NULL);
 
+        g_weapon = CreateWindowExW(0, L"COMBOBOX", L"",
+                                 WS_CHILD | WS_VISIBLE | WS_TABSTOP |
+                                     CBS_DROPDOWNLIST | WS_VSCROLL,
+                                 0, 0, 10, 160, h, (HMENU)ID_WEAPON,
+                                 GetModuleHandleW(NULL), NULL);
+
         g_level = CreateWindowExW(0, L"COMBOBOX", L"",
                                  WS_CHILD | WS_VISIBLE | WS_TABSTOP |
                                      CBS_DROPDOWNLIST | WS_VSCROLL,
@@ -1351,6 +1404,7 @@ static LRESULT CALLBACK wnd_proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         SendMessageW(g_cash, WM_SETFONT, (WPARAM)g_font, TRUE);
         SendMessageW(g_char, WM_SETFONT, (WPARAM)g_font, TRUE);
         SendMessageW(g_level, WM_SETFONT, (WPARAM)g_font, TRUE);
+        SendMessageW(g_weapon, WM_SETFONT, (WPARAM)g_font, TRUE);
         SendMessageW(g_bike, WM_SETFONT, (WPARAM)g_font, TRUE);
         SendMessageW(g_open, WM_SETFONT, (WPARAM)g_fontBold, TRUE);
         SendMessageW(g_new, WM_SETFONT, (WPARAM)g_fontBold, TRUE);
