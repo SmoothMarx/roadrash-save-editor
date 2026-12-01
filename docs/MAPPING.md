@@ -286,6 +286,22 @@ Decisive test: build a save at level **2** with four boxes ticked, load it and
 look at the race map in the garage - if the game shows those four races as done,
 the mask is real and editable.
 
+## 0x4D is a "carrying a weapon" switch, not a weapon id
+
+Tested in game: with `0x4D` set to 1, 2, 3, 4 or 5 the rider always starts the
+race holding **the same weapon** (a chain, on Bose Jefferson). So the byte is
+on/off - 0 = empty-handed, anything else = armed - and the type comes from
+somewhere the save does not store.
+
+The runtime weapon slots are per-rider race state, not save state:
+`0x13504f6` and friends index `0x4c7f70 + slot*4`, four dwords for four riders,
+cleared at the start of every race. Nothing in `career_save` copies them.
+
+Best remaining theory, from the game's own trash talk ("Axle's got a chain",
+"Glad you found a use for that club, Slim", "Pearl and Axle have chains"): each
+rider carries a signature weapon, and the byte only says whether they have one
+in hand. Test: same save, `0x4D` = 2, character = Slim Jim instead of Bose.
+
 ## The club did not leave a mark
 
 Two saves from the same freshly built career, one race apart, the second with a

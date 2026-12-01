@@ -186,7 +186,7 @@ by loading a real file and saving it untouched - the result has to be
 byte-identical.
 
 `dist/RoadRashSaveEditor.exe` — 316 KB, PE32+ x86-64, sha256
-`e5aed92ebef1e4b9659aa240bfac69d391aa402d768f6f67baf00ae2185eec89`.
+`f183331a39d513eedf244dae7d8c0e81400394f68d290e4fbf5b664bbc748fcc`.
 Screenshots in `docs/`.
 
 ## Building the Windows .exe

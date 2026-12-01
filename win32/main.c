@@ -120,16 +120,13 @@ static const BikeName kLevels[] = {
     {4, "Level 5"},
 };
 
-/* EXPERIMENT: byte 0x4D was 2 in a save that finished a race holding a club,
- * 0 otherwise. It sits inside a 16-bit value that looks like a race time in
- * other saves, so this is a test, not a proven weapon id. */
+/* EXPERIMENT: byte 0x4D. 0 = no weapon, anything else = the rider starts the
+ * race armed. Values 1..5 all produce the same weapon for a given character
+ * (tested in game), so this is an on/off switch, not a weapon id - the type
+ * comes from somewhere else. */
 static const BikeName kWeapons[] = {
-    {0, "None"},
-    {1, "1"},
-    {2, "2 (club)"},
-    {3, "3"},
-    {4, "4"},
-    {5, "5"},
+    {0, "None"}, {1, "1"}, {2, "2"}, {3, "3"}, {4, "4"},
+    {5, "5"},    {6, "6"}, {7, "7"}, {8, "8"}, {9, "9"},
 };
 
 static const BikeName kChars[] = {
