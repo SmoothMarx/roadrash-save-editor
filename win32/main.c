@@ -120,13 +120,13 @@ static const BikeName kLevels[] = {
     {4, "Level 5"},
 };
 
-/* EXPERIMENT: byte 0x4D. "None" is kept alongside "Chain" on purpose - with a
- * single item the combo would write a chain into every save on Save, even ones
- * the player never touched. Any value the file holds that is not in this table
- * is added as a raw number so nothing is lost. */
+/* EXPERIMENT: byte 0x4D, "start the next race with a weapon". "No" is kept
+ * alongside "Yes" on purpose - with a single item the combo would arm every
+ * save on Save, even ones the player never touched. Any value the file holds
+ * that is not in this table is added as a raw number so nothing is lost. */
 static const BikeName kWeapons[] = {
-    {0, "None"},
-    {2, "Chain"},     /* the only weapon seen so far; 1..5 all produced it */
+    {0, "No"},
+    {2, "Yes"},
 };
 
 static const BikeName kChars[] = {
@@ -142,6 +142,9 @@ static const BikeName kChars[] = {
 
 static HWND   g_main, g_open, g_save, g_revert, g_name, g_cash, g_bike, g_char,
               g_level, g_weapon, g_new, g_backup, g_max;
+static HWND    g_tip;              /* tooltip behind the weapon "i" icon */
+static TOOLINFOW g_ti;
+static RECT    g_info_rc;          /* where that icon is drawn */
 static HFONT  g_font, g_fontBold, g_fontSmall, g_fontTitle, g_fontSub;
 static HBRUSH g_brEdit, g_brBg;
 static HICON  g_icon;
@@ -895,6 +898,30 @@ static void races_boxes(int w, RECT *boxes) {
     (void)w;
 }
 
+/* rect of the small "i" icon drawn after the Weapon label */
+static RECT info_rect(void) {
+    RECT rc;
+    GetClientRect(g_main, &rc);
+    int pad = S(24), banner = S(BANNER_H_DESIGN);
+    int cardTop = banner + S(18);
+    int x = pad + S(18), y2 = cardTop + S(96);
+    int lx = x + S(312);
+    int tw = S(46);
+    HDC dc = GetDC(g_main);
+    if (dc) {
+        HGDIOBJ old = SelectObject(dc, g_fontSmall);
+        SIZE sz;
+        sz.cx = 0; sz.cy = 0;
+        if (GetTextExtentPoint32W(dc, L"Weapon", 6, &sz) && sz.cx > 0) tw = sz.cx;
+        SelectObject(dc, old);
+        ReleaseDC(g_main, dc);
+    }
+    int d = S(14);
+    RECT r = { lx + tw + S(7), y2 - S(19) + S(1),
+               lx + tw + S(7) + d, y2 - S(19) + S(1) + d };
+    return r;
+}
+
 static void layout(void) {
     RECT rc;
     GetClientRect(g_main, &rc);
@@ -933,6 +960,18 @@ static void layout(void) {
     MoveWindow(g_save, w - pad - S(150), by, S(150), S(40), TRUE);
     MoveWindow(g_revert, revertX, by, S(110), S(40), TRUE);
     MoveWindow(g_backup, revertX - S(20) - backupW, by + S(10), backupW, S(22), TRUE);
+
+    /* the tooltip has to follow the icon when the window is resized */
+    g_info_rc = info_rect();
+    if (g_tip) {
+        TOOLINFOW ti;
+        memset(&ti, 0, sizeof(ti));
+        ti.cbSize = sizeof(ti);
+        ti.hwnd   = g_main;
+        ti.uId    = 1;
+        ti.rect   = g_info_rc;
+        SendMessageW(g_tip, TTM_NEWTOOLRECTW, 0, (LPARAM)&ti);
+    }
 }
 
 static void draw_text_shadow(HDC dc, const wchar_t *text, RECT r, HFONT f,
@@ -1019,6 +1058,31 @@ static void paint(HDC dc0, const RECT *update) {
     DrawTextW(dc, L"Bike", -1, &l3, DT_LEFT | DT_SINGLELINE);
     RECT l4 = {x + S(312), y2 - S(19), x + S(442), y2 - S(3)};
     DrawTextW(dc, L"Weapon", -1, &l4, DT_LEFT | DT_SINGLELINE);
+
+    /* small "i" beside the Weapon label - hovering it explains the field */
+    {
+        RECT ir = info_rect();
+        HBRUSH ib = CreateSolidBrush(C_CARD);
+        HPEN   ip = CreatePen(PS_SOLID, 1, C_MUTED);
+        HGDIOBJ ob2 = SelectObject(dc, ib);
+        HGDIOBJ op2 = SelectObject(dc, ip);
+        Ellipse(dc, ir.left, ir.top, ir.right, ir.bottom);
+        SelectObject(dc, ob2);
+        SelectObject(dc, op2);
+        DeleteObject(ib);
+        DeleteObject(ip);
+        /* the "i" is drawn as two bars, not text: at 14 px the font's
+         * ClearType fringing makes the glyph look coloured and smeared */
+        int cxm = (ir.left + ir.right) / 2;
+        int dia = ir.bottom - ir.top;
+        int bw  = S(2); if (bw < 1) bw = 1;
+        HBRUSH ib2 = CreateSolidBrush(C_MUTED);
+        RECT rd = { cxm - bw / 2, ir.top + dia / 4, cxm - bw / 2 + bw, ir.top + dia / 4 + bw };
+        RECT rs = { cxm - bw / 2, ir.top + dia / 2 - S(1), cxm - bw / 2 + bw, ir.bottom - dia / 4 };
+        FillRect(dc, &rd, ib2);
+        FillRect(dc, &rs, ib2);
+        DeleteObject(ib2);
+    }
 
     HPEN penBorder = CreatePen(PS_SOLID, 1, C_BORDER);
     HGDIOBJ opn = SelectObject(dc, penBorder);
@@ -1415,6 +1479,27 @@ static LRESULT CALLBACK wnd_proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         SendMessageW(g_cash, EM_SETLIMITTEXT, 10, 0);
         SendMessageW(g_name, EM_SETLIMITTEXT, 19, 0);
 
+        /* tooltip behind the "i" beside Weapon */
+        g_tip = CreateWindowExW(WS_EX_TOPMOST, TOOLTIPS_CLASSW, NULL,
+                                WS_POPUP | TTS_NOPREFIX | TTS_ALWAYSTIP,
+                                CW_USEDEFAULT, CW_USEDEFAULT,
+                                CW_USEDEFAULT, CW_USEDEFAULT,
+                                h, NULL, GetModuleHandleW(NULL), NULL);
+        if (g_tip) {
+            memset(&g_ti, 0, sizeof(g_ti));
+            g_ti.cbSize   = sizeof(g_ti);
+            g_ti.uFlags   = TTF_SUBCLASS;
+            g_ti.hwnd     = h;
+            g_ti.hinst    = GetModuleHandleW(NULL);
+            g_ti.uId      = 1;
+            g_ti.lpszText = (LPWSTR)L"This option is only valid for the first race. "
+                                    L"It is reset between races by the game.";
+            g_ti.rect     = info_rect();
+            SendMessageW(g_tip, TTM_ADDTOOLW, 0, (LPARAM)&g_ti);
+            SendMessageW(g_tip, TTM_SETMAXTIPWIDTH, 0, S(300));
+            SendMessageW(g_tip, TTM_SETDELAYTIME, TTDT_INITIAL, 300);
+        }
+
         SetWindowSubclass(g_open, btn_proc, 1, (DWORD_PTR)&g_hoverOpen);
         SetWindowSubclass(g_new, btn_proc, 4, (DWORD_PTR)&g_hoverRevert);
         SetWindowSubclass(g_save, btn_proc, 2, (DWORD_PTR)&g_hoverSave);
@@ -1558,7 +1643,7 @@ static void apply_dark_titlebar(HWND h) {
 
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
     (void)prev;
-    INITCOMMONCONTROLSEX icc = {sizeof(icc), ICC_STANDARD_CLASSES};
+    INITCOMMONCONTROLSEX icc = {sizeof(icc), ICC_STANDARD_CLASSES | ICC_WIN95_CLASSES};
     InitCommonControlsEx(&icc);
 
     typedef BOOL (WINAPI *PFNDPI)(HANDLE);

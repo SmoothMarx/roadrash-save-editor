@@ -32,11 +32,17 @@ nothing open, `Save` does the same thing and asks where to put the file.
 
 ## Weapon (experimental)
 
-There is a **Weapon** dropdown that writes byte `0x4D`, offering **None** and
-**Chain** - the only weapon seen so far. It is a test, not a proven field: that byte was 2 in the one save that finished a race holding a
-club and 0 everywhere else, but it also sits inside a 16-bit value that looks
-like a race time in other saves. Change it, load the save, and see what the
-game does.
+There is a **Weapon** dropdown that writes byte `0x4D`, offering only **No**
+and **Yes**. It puts a weapon in your hands for the next race - hover the small
+`i` beside the label for the caveat that matters: **it only holds for the first
+race**, and the game resets it between races.
+
+Which weapon you get is not in the dropdown, because it is not in the save.
+Weapons are picked up during a race, and the pickups are race state the game
+never writes to the save file. That byte was 2 in the one save that finished a
+race holding a club and 0 everywhere else; every value tried has produced the
+same weapon at the start of the next race. Treat it as an armed/not-armed flag
+and expect to lose the weapon the moment the next race starts.
 
 
 
